@@ -5,6 +5,7 @@ import io
 import json
 import base64
 import html
+import math
 from PIL import Image
 from datetime import datetime
 
@@ -13,7 +14,7 @@ REGIMENT_DIR = "regiment_files"
 
 os.makedirs(REGIMENT_DIR, exist_ok=True)
 
-def _make_thumb_b64(img_path, size=(220, 220)):
+def _make_thumb_b64(img_path, size=(180, 180)):
     try:
         img = Image.open(img_path)
         if img.mode in ("RGBA", "P"):
@@ -30,155 +31,98 @@ def _make_thumb_b64(img_path, size=(220, 220)):
     except Exception:
         return None
 
-def _build_exact_star_mask(target_count):
-    # Базовая компактная пятиконечная звезда ровно на 18 ячеек (для 18 Героев Ачинска без повторов!)
-    if target_count <= 18:
-        mask = [
-            [0,0,0,1,0,0,0],
-            [0,0,1,1,1,0,0],
-            [1,1,1,1,1,1,1],
-            [0,1,1,1,1,1,0],
-            [0,1,1,0,1,1,0],
-            [1,0,0,0,0,0,1]
-        ]
-        # В этой маске ровно 20 единиц; оставляем ровно target_count активных ячеек
-        active_coords = []
-        for r in range(len(mask)):
-            for c in range(len(mask[0])):
-                if mask[r][c] == 1:
-                    active_coords.append((r, c))
-        # Сортируем от центра, чтобы при < 20 форма оставалась симметричной звездой
-        center_r, center_c = 2.5, 3.0
-        active_coords.sort(key=lambda rc: (rc[0] - center_r)**2 + (rc[1] - center_c)**2)
-        chosen = set(active_coords[:target_count])
-        final_mask = [
-            [1 if (r, c) in chosen else 0 for c in range(len(mask[0]))]
-            for r in range(len(mask))
-        ]
-        return final_mask, 7, 680
+def _build_exact_star_positions(n):
+    if n <= 0:
+        return []
+    if n == 1:
+        return [(50.0, 50.0)]
 
-    # Если героев стало больше 18 (добавились ученики) — строим среднюю звезду (до 35 ячеек) без повторов
-    elif target_count <= 35:
-        mask = [
-            [0,0,0,0,1,0,0,0,0],
-            [0,0,0,1,1,1,0,0,0],
-            [0,0,0,1,1,1,0,0,0],
-            [1,1,1,1,1,1,1,1,1],
-            [0,1,1,1,1,1,1,1,0],
-            [0,0,1,1,1,1,1,0,0],
-            [0,1,1,1,0,1,1,1,0],
-            [1,1,0,0,0,0,0,1,1],
-            [1,0,0,0,0,0,0,0,1]
-        ]
-        active_coords = [(r, c) for r in range(len(mask)) for c in range(len(mask[0])) if mask[r][c] == 1]
-        center_r, center_c = 3.8, 4.0
-        active_coords.sort(key=lambda rc: (rc[0] - center_r)**2 + (rc[1] - center_c)**2)
-        chosen = set(active_coords[:target_count])
-        final_mask = [
-            [1 if (r, c) in chosen else 0 for c in range(len(mask[0]))]
-            for r in range(len(mask))
-        ]
-        return final_mask, 9, 760
+    # Вершины 5-конечной звезды (внешние и внутренние радиусы)
+    R_out = 43.0
+    R_in = 17.5
+    vertices = []
+    for i in range(10):
+        angle = -math.pi / 2 + i * (math.pi / 5)
+        r = R_out if i % 2 == 0 else R_in
+        x = 50.0 + r * math.cos(angle)
+        y = 52.0 + r * math.sin(angle)
+        vertices.append((x, y))
 
-    # Большая звезда для 36+ героев (каждый герой ровно 1 раз!)
-    else:
-        mask = [
-            [0,0,0,0,0,1,0,0,0,0,0],
-            [0,0,0,0,1,1,1,0,0,0,0],
-            [0,0,0,0,1,1,1,0,0,0,0],
-            [1,1,1,1,1,1,1,1,1,1,1],
-            [0,1,1,1,1,1,1,1,1,1,0],
-            [0,0,1,1,1,1,1,1,1,0,0],
-            [0,0,1,1,1,1,1,1,1,0,0],
-            [0,1,1,1,1,1,1,1,1,1,0],
-            [0,1,1,1,0,0,0,1,1,1,0],
-            [1,1,0,0,0,0,0,0,0,1,1],
-            [1,0,0,0,0,0,0,0,0,0,1]
-        ]
-        active_coords = [(r, c) for r in range(len(mask)) for c in range(len(mask[0])) if mask[r][c] == 1]
-        center_r, center_c = 4.8, 5.0
-        active_coords.sort(key=lambda rc: (rc[0] - center_r)**2 + (rc[1] - center_c)**2)
-        chosen = set(active_coords[:min(target_count, len(active_coords))])
-        final_mask = [
-            [1 if (r, c) in chosen else 0 for c in range(len(mask[0]))]
-            for r in range(len(mask))
-        ]
-        return final_mask, 11, 840
+    # Размещаем все N портретов равномерно по контуру звезды (и внутрь, если > 25)
+    positions = []
+    perimeter_count = min(n, 25)
+    total_segs = 10
+    for k in range(perimeter_count):
+        t = (k / perimeter_count) * total_segs
+        seg_idx = int(t) % total_segs
+        frac = t - int(t)
+        x1, y1 = vertices[seg_idx]
+        x2, y2 = vertices[(seg_idx + 1) % total_segs]
+        x = x1 + (x2 - x1) * frac
+        y = y1 + (y2 - y1) * frac
+        positions.append((round(x, 2), round(y, 2)))
+
+    # Если героев больше 25, оставшихся размещаем во внутреннем пятиугольнике звезды без повторов
+    rem = n - perimeter_count
+    if rem > 0:
+        r_inner_ring = 11.5
+        for k in range(rem):
+            angle = -math.pi / 2 + k * (2 * math.pi / rem)
+            x = 50.0 + r_inner_ring * math.cos(angle)
+            y = 52.0 + r_inner_ring * math.sin(angle)
+            positions.append((round(x, 2), round(y, 2)))
+
+    return positions
 
 def render_star_wall(tiles):
     if not tiles:
-        st.info("Нет данных для построения Стены Памяти.")
         return
 
-    c_info1, c_info2, c_info3 = st.columns([1.2, 1.2, 1.5])
-    with c_info1:
-        st.metric("🎖️ Героев в строю", len(tiles))
-    with c_info2:
-        with_photos = sum(1 for t in tiles if t["b64"])
-        st.metric("🖼️ С портретами", f"{with_photos} из {len(tiles)}")
-    with c_info3:
-        shape_mode = st.selectbox(
-            "Вид панно:",
-            ["⭐ Звезда Победы (без повторов)", "🏛️ Единая Стена Памяти (Панно)"],
-            key="wall_shape_mode"
-        )
+    # Убираем любые возможные дубликаты по имени
+    unique_tiles = []
+    seen_names = set()
+    for t in tiles:
+        key_name = t["name"].strip().lower()
+        if key_name not in seen_names:
+            seen_names.add(key_name)
+            unique_tiles.append(t)
 
-    if shape_mode.startswith("⭐"):
-        star_mask, cols_count, base_h = _build_exact_star_mask(len(tiles))
-        cells_html = ""
-        tile_ptr = 0
-        for r in range(len(star_mask)):
-            for c in range(cols_count):
-                if star_mask[r][c] == 1 and tile_ptr < len(tiles):
-                    t = tiles[tile_ptr]
-                    tile_ptr += 1
-                    safe_name = html.escape(t["name"])
-                    safe_role = html.escape(t["role"])
-                    safe_desc = html.escape(t["full_desc"])
-                    safe_b64 = t["b64"] if t["b64"] else ""
-                    border_col = "#FFD54F" if t["is_gold"] else "#E8D8B5"
-                    if t["b64"]:
-                        inner = f'<img src="data:image/jpeg;base64,{t["b64"]}" alt="{safe_name}" />'
-                    else:
-                        initials = "".join([w[0] for w in t["name"].split()[:2]]).upper()
-                        inner = f'<div class="no-photo"><span>🎖️</span><small>{html.escape(initials)}</small></div>'
-                    cells_html += (
-                        f'<div class="mosaic-cell active-cell" style="border-color:{border_col};" '
-                        f'onclick="showHeroCard(this)" data-name="{safe_name}" data-role="{safe_role}" '
-                        f'data-desc="{safe_desc}" data-img="{safe_b64}">'
-                        f'{inner}'
-                        f'<div class="cell-caption">{safe_name.split("(")[0].strip()}</div>'
-                        f'</div>'
-                    )
-                else:
-                    cells_html += '<div class="mosaic-cell empty-cell"></div>'
-        max_w = 640 if cols_count == 7 else (720 if cols_count == 9 else 780)
-        grid_style = f"grid-template-columns: repeat({cols_count}, minmax(0, 1fr)); max-width: {max_w}px; margin: 0 auto;"
-        iframe_h = base_h + 150
+    n = len(unique_tiles)
+    positions = _build_exact_star_positions(n)
+
+    if n <= 12:
+        tile_px = 68
+    elif n <= 22:
+        tile_px = 58
+    elif n <= 35:
+        tile_px = 48
     else:
-        cells_html = ""
-        for t in tiles:
-            safe_name = html.escape(t["name"])
-            safe_role = html.escape(t["role"])
-            safe_desc = html.escape(t["full_desc"])
-            safe_b64 = t["b64"] if t["b64"] else ""
-            border_col = "#C59B27" if t["is_gold"] else "#8B1E24"
-            if t["b64"]:
-                inner = f'<img src="data:image/jpeg;base64,{t["b64"]}" alt="{safe_name}" />'
-            else:
-                initials = "".join([w[0] for w in t["name"].split()[:2]]).upper()
-                inner = f'<div class="no-photo"><span>🎖️</span><small>{html.escape(initials)}</small></div>'
-            cells_html += (
-                f'<div class="mosaic-cell active-cell" style="border-color:{border_col};" '
-                f'onclick="showHeroCard(this)" data-name="{safe_name}" data-role="{safe_role}" '
-                f'data-desc="{safe_desc}" data-img="{safe_b64}">'
-                f'{inner}'
-                f'<div class="cell-caption">{safe_name.split("(")[0].strip()}</div>'
-                f'</div>'
-            )
-        grid_style = "grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));"
-        rows_est = (len(tiles) // 6) + 2
-        iframe_h = min(1050, max(540, rows_est * 155 + 240))
+        tile_px = 40
+
+    cells_html = ""
+    for idx, t in enumerate(unique_tiles):
+        px, py = positions[idx]
+        safe_name = html.escape(t["name"])
+        safe_role = html.escape(t["role"])
+        safe_desc = html.escape(t["desc"])
+        safe_b64 = t["b64"] if t["b64"] else ""
+        border_col = "#FFD54F" if t["is_gold"] else "#E8D8B5"
+
+        if safe_b64:
+            inner = f'<img src="data:image/jpeg;base64,{safe_b64}" alt="{safe_name}" />'
+        else:
+            initials = "".join([w[0] for w in t["name"].split()[:2]]).upper()
+            inner = f'<div class="no-photo"><span>🎖️</span><small>{html.escape(initials)}</small></div>'
+
+        short_label = html.escape(t["name"].split("(")[0].split()[0])
+        cells_html += (
+            f'<div class="star-node" style="left:{px}%; top:{py}%; width:{tile_px}px; height:{tile_px}px; border-color:{border_col};" '
+            f'onclick="selectHero(this)" '
+            f'data-name="{safe_name}" data-role="{safe_role}" data-desc="{safe_desc}" data-img="{safe_b64}">'
+            f'{inner}'
+            f'<div class="node-label">{short_label}</div>'
+            f'</div>'
+        )
 
     wall_html = f"""
     <!DOCTYPE html>
@@ -186,55 +130,55 @@ def render_star_wall(tiles):
     <head>
         <meta charset="utf-8" />
         <style>
+            * {{ box-sizing: border-box; }}
             body {{
                 margin: 0;
-                padding: 16px;
-                background: radial-gradient(circle at center, #3A1015 0%, #1E070A 100%);
+                padding: 14px;
+                background: radial-gradient(circle at 50% 42%, #421218 0%, #1C0609 100%);
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                 color: #FDFBF7;
                 border-radius: 14px;
             }}
-            .wall-header {{
-                text-align: center;
-                margin-bottom: 14px;
-            }}
-            .wall-title {{
-                font-family: 'Georgia', serif;
-                font-size: 18px;
-                font-weight: bold;
-                color: #FFD54F;
-                letter-spacing: 0.5px;
-            }}
-            .wall-sub {{
-                font-size: 12px;
-                color: #E8D8B5;
-                margin-top: 3px;
-            }}
-            .mosaic-grid {{
-                display: grid;
-                gap: 6px;
-                {grid_style}
-            }}
-            .mosaic-cell {{
-                aspect-ratio: 1 / 1;
-                border-radius: 8px;
-                overflow: hidden;
+            .star-stage {{
                 position: relative;
+                width: 100%;
+                max-width: 680px;
+                height: 620px;
+                margin: 0 auto;
             }}
-            .empty-cell {{ background: transparent; }}
-            .active-cell {{
-                border: 2px solid #C59B27;
+            .star-bg-svg {{
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+            }}
+            .star-node {{
+                position: absolute;
+                transform: translate(-50%, -50%);
+                border-radius: 50%;
+                border: 2.5px solid #FFD54F;
+                overflow: hidden;
                 background: #4A151B;
                 cursor: pointer;
-                transition: transform 0.2s ease, box-shadow 0.2s ease;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.65);
+                transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+                z-index: 5;
             }}
-            .active-cell:hover, .active-cell.selected {{
-                transform: scale(1.16);
-                z-index: 20;
-                box-shadow: 0 6px 20px rgba(255, 213, 79, 0.55);
+            .star-node:hover {{
+                transform: translate(-50%, -50%) scale(1.26);
+                z-index: 30;
                 border-color: #FFFFFF !important;
+                box-shadow: 0 6px 20px rgba(255, 213, 79, 0.65);
             }}
-            .active-cell img {{
+            .star-node.selected {{
+                transform: translate(-50%, -50%) scale(1.28);
+                z-index: 25;
+                border: 3px solid #00E5FF !important;
+                box-shadow: 0 0 22px rgba(0, 229, 255, 0.85);
+            }}
+            .star-node img {{
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
@@ -247,211 +191,187 @@ def render_star_wall(tiles):
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                background: linear-gradient(135deg, #5C1920 0%, #2C0B0E 100%);
+                background: linear-gradient(135deg, #611A22 0%, #2C0B0E 100%);
                 color: #FFD54F;
-                font-size: 18px;
+                font-size: 14px;
             }}
             .no-photo small {{
-                font-size: 11px;
+                font-size: 9px;
                 font-weight: bold;
                 color: #FDFBF7;
-                margin-top: 2px;
             }}
-            .cell-caption {{
+            .node-label {{
                 position: absolute;
-                bottom: 0; left: 0; right: 0;
-                background: rgba(25, 6, 8, 0.85);
+                bottom: 0;
+                left: 0;
+                right: 0;
+                background: rgba(20, 4, 6, 0.85);
                 color: #FDFBF7;
-                font-size: 10px;
-                padding: 3px 4px;
+                font-size: 8.5px;
+                padding: 1px 2px;
                 text-align: center;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }}
             .detail-panel {{
-                margin-top: 18px;
+                margin: 14px auto 4px auto;
+                max-width: 760px;
                 background: #FFFDF9;
                 color: #2B2118;
-                border-top: 4px solid #C59B27;
-                border-radius: 10px;
-                padding: 16px 20px;
-                max-width: 760px;
-                margin-left: auto;
-                margin-right: auto;
+                border: 2px solid #C59B27;
+                border-left: 6px solid #8B1E24;
+                border-radius: 12px;
+                padding: 16px 18px;
                 display: flex;
-                gap: 18px;
+                gap: 16px;
                 align-items: flex-start;
                 box-shadow: 0 6px 20px rgba(0,0,0,0.45);
             }}
             .detail-photo {{
-                width: 145px;
-                height: 145px;
+                width: 130px;
+                height: 130px;
                 border-radius: 10px;
                 border: 2px solid #C59B27;
                 object-fit: cover;
                 flex-shrink: 0;
-                display: none;
-            }}
-            .detail-placeholder {{
-                width: 145px;
-                height: 145px;
-                border-radius: 10px;
-                border: 2px dashed #C59B27;
-                background: #F4ECE1;
-                color: #8B1E24;
+                background: #4A151B;
                 display: flex;
-                flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                font-size: 32px;
-                flex-shrink: 0;
+                color: #FFD54F;
+                font-size: 36px;
             }}
-            .detail-placeholder span {{
-                font-size: 11px;
-                margin-top: 6px;
-                color: #5C4D3C;
-            }}
-            .detail-text {{
+            .detail-body {{
                 flex: 1;
                 min-width: 0;
             }}
-            .info-name {{
+            .detail-title {{
                 font-family: 'Georgia', serif;
                 font-size: 18px;
                 font-weight: bold;
-                color: #4A151B;
+                color: #2C0B0E;
                 margin-bottom: 4px;
             }}
-            .info-role {{
+            .detail-role {{
                 font-size: 13px;
-                font-weight: 600;
+                font-weight: 700;
                 color: #8B1E24;
-                margin-bottom: 10px;
+                margin-bottom: 8px;
             }}
-            .info-desc {{
+            .detail-text {{
                 font-size: 14px;
                 line-height: 1.55;
+                color: #2B2118;
                 white-space: pre-line;
-                max-height: 190px;
-                overflow-y: auto;
-                padding-right: 6px;
             }}
             @media (max-width: 600px) {{
-                .detail-panel {{
-                    flex-direction: column;
-                    align-items: center;
-                }}
-                .detail-photo, .detail-placeholder {{
-                    width: 120px;
-                    height: 120px;
-                }}
+                .star-stage {{ height: 460px; }}
+                .detail-panel {{ flex-direction: column; align-items: center; text-align: center; }}
             }}
         </style>
     </head>
     <body>
-        <div class="wall-header">
-            <div class="wall-title">★ БЕССМЕРТНАЯ СТЕНА ПАМЯТИ ГЕРОЕВ АЧИНСКА ★</div>
-            <div class="wall-sub">Каждый портрет уникален • Нажмите на любую ячейку в Звезде, чтобы открыть биографию и подвиг ниже</div>
+        <div class="star-stage">
+            <svg class="star-bg-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polygon points="50,9 60.3,37.8 90.9,38.7 66.6,57.4 75.3,86.8 50,69.5 24.7,86.8 33.4,57.4 9.1,38.7 39.7,37.8"
+                         fill="rgba(197, 155, 39, 0.12)" stroke="#C59B27" stroke-width="0.6" stroke-dasharray="1.5,1" />
+            </svg>
+            {cells_html}
         </div>
-        <div class="mosaic-grid">{cells_html}</div>
 
         <div class="detail-panel" id="detail-box">
-            <img id="card-img" class="detail-photo" src="" alt="Портрет" />
-            <div id="card-noimg" class="detail-placeholder">🎖️<span>Портрет</span></div>
-            <div class="detail-text">
-                <div class="info-name" id="card-name">Нажмите на портрет в Звезде Победы</div>
-                <div class="info-role" id="card-role">18 Героев Советского Союза г. Ачинск и участники Бессмертного полка школы № 11</div>
-                <div class="info-desc" id="card-desc">Выберите любую ячейку выше — здесь сразу откроется увеличенный портрет, боевой путь и описание подвига выбранного героя.</div>
+            <div id="detail-img-wrap" class="detail-photo">🎖️</div>
+            <div class="detail-body">
+                <div class="detail-title" id="d-name">Нажмите на любой портрет в Звезде Победы</div>
+                <div class="detail-role" id="d-role">Бессмертный полк и Герои Советского Союза г. Ачинск</div>
+                <div class="detail-text" id="d-desc">Выберите любую фотографию на звезде выше, чтобы открыть полную биографию и описание подвига героя.</div>
             </div>
         </div>
 
         <script>
-            function showHeroCard(el) {{
-                document.querySelectorAll('.active-cell').forEach(c => c.classList.remove('selected'));
+            function selectHero(el) {{
+                document.querySelectorAll('.star-node').forEach(n => n.classList.remove('selected'));
                 el.classList.add('selected');
 
-                document.getElementById('card-name').innerText = el.getAttribute('data-name');
-                document.getElementById('card-role').innerText = el.getAttribute('data-role');
-                document.getElementById('card-desc').innerText = el.getAttribute('data-desc');
+                document.getElementById('d-name').innerText = el.getAttribute('data-name');
+                document.getElementById('d-role').innerText = el.getAttribute('data-role');
+                document.getElementById('d-desc').innerText = el.getAttribute('data-desc');
 
-                var b64 = el.getAttribute('data-img');
-                var imgEl = document.getElementById('card-img');
-                var noImgEl = document.getElementById('card-noimg');
-                if (b64 && b64.length > 10) {{
-                    imgEl.src = 'data:image/jpeg;base64,' + b64;
-                    imgEl.style.display = 'block';
-                    noImgEl.style.display = 'none';
+                const b64 = el.getAttribute('data-img');
+                const imgWrap = document.getElementById('detail-img-wrap');
+                if (b64) {{
+                    imgWrap.innerHTML = '<img src="data:image/jpeg;base64,' + b64 + '" style="width:100%;height:100%;object-fit:cover;border-radius:8px;" />';
                 }} else {{
-                    imgEl.style.display = 'none';
-                    noImgEl.style.display = 'flex';
+                    imgWrap.innerHTML = '🎖️';
                 }}
+
                 document.getElementById('detail-box').scrollIntoView({{ behavior: 'smooth', block: 'nearest' }});
             }}
         </script>
     </body>
     </html>
     """
-    components.html(wall_html, height=iframe_h)
+    components.html(wall_html, height=960, scrolling=True)
 
 def render_immortal_regiment(is_admin, load_json_fn, save_json_fn, save_media_fn, fix_path_fn):
     st.subheader("🎖️ Бессмертный полк МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги»")
-    st.write(
-        "Единый строй Героев Советского Союза города Ачинска и родственников учеников, педагогов и жителей города — "
-        "участников Великой Отечественной войны и тружеников тыла."
-    )
-
-    exhibits_data = load_json_fn("exhibits.json", [])
-    heroes_achinsk = [
-        item for item in exhibits_data
-        if item.get("category") == "Герои Советского Союза г. Ачинск"
-    ]
 
     entries = load_json_fn(REGIMENT_FILE, [])
     approved = [(i, e) for i, e in enumerate(entries) if e.get("approved", False)]
     pending = [(i, e) for i, e in enumerate(entries) if not e.get("approved", False)]
 
-    # Кнопка добавления анкеты наверху страницы
-    with st.expander("➕ Добавить своего героя в Бессмертный полк школы № 11 (на модерацию)", expanded=False):
-        st.caption("Заполните анкету о вашем прадеде или родственнике — участнике войны или труженике тыла. После проверки хранителем музея карточка появится на сайте и в Звезде Победы.")
-        with st.form("add_regiment_form_top", clear_on_submit=True):
-            r_fio = st.text_input("ФИО фронтовика или труженика тыла *")
-            col_r1, col_r2 = st.columns(2)
-            with col_r1:
-                r_years = st.text_input("Годы жизни (например: 1921–1985)", placeholder="19...–...")
-            with col_r2:
-                r_rank = st.text_input("Воинское звание / род войск / место работы в тылу", placeholder="Например: гвардии сержант, артиллерист")
-            r_story = st.text_area("Боевой путь, награды, семейные воспоминания *")
-            r_author = st.text_input("Кто добавил (например: Иванов Арсений, 7 «А» класс) *")
-            r_photo = st.file_uploader("Фотография героя (если сохранилась в семейном архиве)", type=["jpg", "jpeg", "png"])
+    # Кнопка добавления героя наверху страницы
+    if "show_add_regiment" not in st.session_state:
+        st.session_state["show_add_regiment"] = False
 
-            if st.form_submit_button("🎖️ Отправить в Бессмертный полк", use_container_width=True):
-                if not r_fio.strip() or not r_story.strip() or not r_author.strip():
-                    st.error("Заполните ФИО героя, историю и укажите, кто добавил запись!")
-                else:
-                    with st.spinner("Сохраняем карточку в архив..."):
-                        photo_path = None
-                        if r_photo is not None:
-                            photo_path = save_media_fn(r_photo, REGIMENT_DIR)
-                        entries.append({
-                            "fio": r_fio.strip(),
-                            "years": r_years.strip(),
-                            "rank": r_rank.strip(),
-                            "story": r_story.strip(),
-                            "author": r_author.strip(),
-                            "image": photo_path,
-                            "approved": True if is_admin else False,
-                            "date": datetime.now().strftime("%d.%m.%Y")
-                        })
-                        save_json_fn(REGIMENT_FILE, entries, f"Новая запись в Бессмертный полк: {r_fio.strip()}")
-                    if is_admin:
-                        st.success("Карточка сразу опубликована в Бессмертном полку!")
+    if st.button("➕ Добавить своего героя в Бессмертный полк", key="top_toggle_add_reg", use_container_width=True):
+        st.session_state["show_add_regiment"] = not st.session_state["show_add_regiment"]
+        st.rerun()
+
+    if st.session_state["show_add_regiment"]:
+        with st.container(border=True):
+            st.markdown("#### ✍️ Анкета участника Бессмертного полка")
+            st.caption("После отправки анкета появится на сайте после проверки хранителем музея (если вы вошли как администратор — публикуется сразу).")
+            with st.form("add_regiment_form", clear_on_submit=True):
+                r_fio = st.text_input("ФИО фронтовика или труженика тыла *")
+                col_r1, col_r2 = st.columns(2)
+                with col_r1:
+                    r_years = st.text_input("Годы жизни (например: 1921–1985)", placeholder="19...–...")
+                with col_r2:
+                    r_rank = st.text_input("Воинское звание / род войск / место работы в тылу", placeholder="Например: гвардии сержант, артиллерист")
+                r_story = st.text_area("Боевой путь, награды, семейные воспоминания *")
+                r_author = st.text_input("Кто добавил (например: Иванов Арсений, 7 «А» класс) *")
+                r_photo = st.file_uploader("Фотография героя (если сохранилась в семейном архиве)", type=["jpg", "jpeg", "png"])
+
+                if st.form_submit_button("🎖️ Отправить на модерацию"):
+                    if not r_fio.strip() or not r_story.strip() or not r_author.strip():
+                        st.error("Заполните ФИО героя, историю и укажите, кто добавил запись!")
                     else:
-                        st.success("Спасибо! Анкета отправлена на модерацию администратору музея и скоро появится на странице.")
-                    st.rerun()
+                        with st.spinner("Сохраняем карточку в архив..."):
+                            photo_path = None
+                            if r_photo is not None:
+                                photo_path = save_media_fn(r_photo, REGIMENT_DIR)
+                            entries.append({
+                                "fio": r_fio.strip(),
+                                "years": r_years.strip(),
+                                "rank": r_rank.strip(),
+                                "story": r_story.strip(),
+                                "author": r_author.strip(),
+                                "image": photo_path,
+                                "approved": True if is_admin else False,
+                                "date": datetime.now().strftime("%d.%m.%Y")
+                            })
+                            save_json_fn(REGIMENT_FILE, entries, f"Новая запись в Бессмертный полк: {r_fio.strip()}")
+                        st.session_state["show_add_regiment"] = False
+                        if is_admin:
+                            st.success("Карточка сразу опубликована в Бессмертном полку!")
+                        else:
+                            st.success("Спасибо! Анкета отправлена на проверку администратору музея и скоро появится на странице.")
+                        st.rerun()
 
     if is_admin and pending:
-        st.warning(f"📬 Новых анкет от учеников на проверке: **{len(pending)}**")
+        st.warning(f"📬 Новых анкет на проверке у администратора: **{len(pending)}**")
         with st.expander("🛡️ Модерация новых анкет Бессмертного полка", expanded=True):
             for orig_idx, item in pending:
                 with st.container(border=True):
@@ -478,18 +398,23 @@ def render_immortal_regiment(is_admin, load_json_fn, save_json_fn, save_media_fn
                                 save_json_fn(REGIMENT_FILE, entries, "Удалена заявка Бессмертного полка")
                                 st.rerun()
 
-    # Собираем данные для Звезды Победы без повторов
+    exhibits_data = load_json_fn("exhibits.json", [])
+    heroes_achinsk = [
+        item for item in exhibits_data
+        if item.get("category") == "Герои Советского Союза г. Ачинск"
+    ]
+
     tiles = []
     for h in heroes_achinsk:
         img_p = fix_path_fn(h.get("image"), "museum_files")
         b64 = _make_thumb_b64(img_p) if img_p else None
-        full_text = h.get("description", "")
+        full_info = h.get("description", "")
         if h.get("full_story", "").strip():
-            full_text += "\n\n" + h.get("full_story", "").strip()
+            full_info += "\n\n" + h["full_story"].strip()
         tiles.append({
             "name": h.get("title", "Герой Советского Союза"),
             "role": "⭐ Герой Советского Союза г. Ачинск",
-            "full_desc": full_text,
+            "desc": full_info,
             "b64": b64,
             "is_gold": True
         })
@@ -498,19 +423,19 @@ def render_immortal_regiment(is_admin, load_json_fn, save_json_fn, save_media_fn
         img_p = fix_path_fn(reg.get("image"), REGIMENT_DIR)
         b64 = _make_thumb_b64(img_p) if img_p else None
         years = f" ({reg['years']})" if reg.get("years") else ""
-        author_note = f"\n\n✍️ Добавил(а): {reg['author']}" if reg.get("author") else ""
         tiles.append({
             "name": f"{reg.get('fio', '')}{years}",
             "role": reg.get("rank", "Бессмертный полк школы № 11") or "Бессмертный полк школы № 11",
-            "full_desc": f"{reg.get('story', '')}{author_note}",
+            "desc": reg.get("story", ""),
             "b64": b64,
             "is_gold": False
         })
 
+    # Сразу выводим Звезду Победы без лишних заголовков, счётчиков и переключений на полотно
     render_star_wall(tiles)
     st.divider()
 
-    search_reg = st.text_input("🔍 Поиск в общем списке Бессмертного полка по фамилии:", placeholder="Введите фамилию Героя или участника...")
+    search_reg = st.text_input("🔍 Поиск в Бессмертном полку по фамилии:", placeholder="Введите фамилию Героя или участника...")
     q = search_reg.strip().lower()
 
     unified_cards = []
