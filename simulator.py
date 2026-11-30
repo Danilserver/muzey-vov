@@ -1,254 +1,241 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import os
+import base64
+import json
 
-LOCATIONS = [
+POINTS = [
     {
-        "id": "loc_1",
-        "code": "Точка 1 • Опушка рощи",
-        "x": 18,
-        "y": 28,
-        "icon": "🪖",
-        "title": "Оплывшая стрелковая ячейка на опушке",
-        "signal": "Глубокий гул чёрного металла на глубине 40 см",
-        "story": (
-            "Щуп упёрся в округлый металлический предмет. Аккуратно сняв дёрн совком и кисточкой, "
-            "поисковики извлекли **стальной шлем СШ-40** со следами осколочного пробития. "
-            "Рядом обнаружены фрагменты поясного ремня и пуговицы от шинели РККА."
+        "id": "p1",
+        "lat": 57.6845,
+        "lon": 32.0540,
+        "badge": "1. Опушка рощи",
+        "title": "Рубеж атаки 1262-го стрелкового полка (декабрь 1942 г.)",
+        "coords_str": "57°41'04\" с.ш. 32°03'14\" в.д.",
+        "desc": (
+            "Северо-западная опушка леса у урочища Цемена. В декабре 1942 года отсюда "
+            "подразделения 380-й стрелковой дивизии переходили в наступление через открытую лощину. "
+            "В оплывшей стрелковой ячейке на глубине 40 см поисковиками обнаружен стальной шлем СШ-40 со следами осколка."
         ),
-        "images": ["museum_files/Каска.jpg"],
-        "clue_name": "Шлем СШ-40 со следами осколка",
-        "is_clue": True
+        "images": ["museum_files/Каска.jpg"]
     },
     {
-        "id": "loc_2",
-        "code": "Точка 2 • Лощина у ручья",
-        "x": 45,
-        "y": 65,
-        "icon": "🍲",
-        "title": "Засыпанный блиндаж в низине",
-        "signal": "Чёткий цветной отклик (алюминий и сталь)",
-        "story": (
-            "На дне полуразрушенного блиндажа найдены элементы солдатского быта: "
-            "**алюминиевый котелок** с пробоинами от осколков и **стальная эмалированная кружка**. "
-            "По характерной форме котелка (обр. 1936 г.) установлено, что здесь держали оборону бойцы 380-й стрелковой дивизии."
+        "id": "p2",
+        "lat": 57.6815,
+        "lon": 32.0615,
+        "badge": "2. Урочище д. Цемена",
+        "title": "Линия обороны и блиндажи в низине",
+        "coords_str": "57°40'53\" с.ш. 32°03'41\" в.д.",
+        "desc": (
+            "Центральный участок поисковых работ отряда имени Героя Советского Союза Ф.А. Колтыги. "
+            "В годы войны здесь проходил передний край обороны. При расчистке засыпанного блиндажа "
+            "найдены алюминиевый солдатский котелок и эмалированная кружка бойца РККА."
         ),
-        "images": ["museum_files/Котелок.jpg", "museum_files/Кружка.jpg"],
-        "clue_name": "Котелок и эмалированная кружка РККА",
-        "is_clue": True
+        "images": ["museum_files/Котелок.jpg", "museum_files/Кружка.jpg"]
     },
     {
-        "id": "loc_3",
-        "code": "Точка 3 • Ход сообщения",
-        "x": 72,
-        "y": 32,
-        "icon": "🥄",
-        "title": "Старая траншея на рубеже атаки",
-        "signal": "Тонкий цветной сигнал у стенки окопа (глубина 20 см)",
-        "story": (
-            "При расчистке стенки траншеи обнаружены **солдатские ложки** — самый личный предмет бойца, "
-            "который носили в голенище сапога или вещмешке. На алюминиевой ручке при увеличении "
-            "просматриваются выцарапанные владельцем инициалы и дата **«1941 год»**!"
+        "id": "p3",
+        "lat": 57.6788,
+        "lon": 32.0680,
+        "badge": "3. Ход сообщения",
+        "title": "Траншея у лесной дороги",
+        "coords_str": "57°40'44\" с.ш. 32°04'05\" в.д.",
+        "desc": (
+            "Заросшая окопная линия вдоль старой просеки. При проверке стенки траншеи металлоискателем "
+            "обнаружены солдатские ложки — на одной из них сохранились выцарапанные инициалы и дата «1941 год»."
         ),
-        "images": ["museum_files/Ложки.jpg"],
-        "clue_name": "Подписная солдатская ложка (1941 г.)",
-        "is_clue": True
+        "images": ["museum_files/Ложки.jpg"]
     },
     {
-        "id": "loc_4",
-        "code": "Точка 4 • Болотистый край",
-        "x": 28,
-        "y": 78,
-        "icon": "💣",
-        "title": "Воронка у кромки болота",
-        "signal": "Резкий перегруз катушки металлоискателя",
-        "story": (
-            "⚠️ **Опасная находка!** В торфяном грунте обнаружен неразорвавшийся миномётный боеприпас времён войны. "
-            "По правилам техники безопасности раскоп остановлен, место огорожено сигнальной лентой, "
-            "координаты переданы группе разминирования МЧС."
+        "id": "p4",
+        "lat": 57.6862,
+        "lon": 32.0675,
+        "badge": "4. Раскоп с медальоном",
+        "title": "Место обнаружения смертного медальона РККА",
+        "coords_str": "57°41'10\" с.ш. 32°04'03\" в.д.",
+        "desc": (
+            "Лесной массив к северо-востоку от Цемены. В ходе послойной расчистки кисточкой и совком "
+            "вместе с останками бойца найден чёрный восьмигранный бакелитовый пенал смертного медальона обр. 1941 г. "
+            "с сохранившимся бумажным вкладышем внутри."
         ),
-        "images": [],
-        "clue_name": "Отметка ВОП для сапёров",
-        "is_clue": False
+        "images": ["museum_files/Медальон.jpg"]
     },
     {
-        "id": "loc_5",
-        "code": "Точка 5 • Высота 142.0",
-        "x": 82,
-        "y": 72,
-        "icon": "🧭",
-        "title": "Наблюдательный пункт и стрелковый настрел",
-        "signal": "Множественные мелкие цветные сигналы на поверхности",
-        "story": (
-            "На гребне высоты собраны десятки стреляных латунных гильз от винтовки Мосина и пистолета-пулемёта ППШ. "
-            "Сверили сектор обстрела с архивной картой 1262-го стрелкового полка: направление атаки "
-            "вело прямо к **центральному рубежу (Точка 6)**!"
+        "id": "p5",
+        "lat": 57.6745,
+        "lon": 32.0560,
+        "badge": "5. Воинский мемориал",
+        "title": "Место торжественного захоронения поднятых бойцов",
+        "coords_str": "57°40'28\" с.ш. 32°03'22\" в.д.",
+        "desc": (
+            "По завершении каждой «Вахты Памяти» останки поднятых красноармейцев со всеми воинскими "
+            "и духовными почестями предаются земле на братском воинском мемориале Демянского округа."
         ),
-        "images": [],
-        "clue_name": "Схема сектора обстрела 1262-го СП",
-        "is_clue": True
-    },
-    {
-        "id": "loc_6",
-        "code": "Точка 6 • Рубеж атаки (Главный раскоп)",
-        "x": 54,
-        "y": 42,
-        "icon": "🎖️",
-        "title": "Место прорыва обороны — обнаружен смертный медальон!",
-        "signal": "Смешанный сигнал снаряжения и личных вещей на глубине 45 см",
-        "story": (
-            "🎉 **Главная находка экспедиции!** В ходе послойной расчистки кисточкой и совком в районе нагрудного кармана гимнастёрки "
-            "обнаружен **чёрный восьмигранный бакелитовый пенал смертного медальона образца 1941 года**! "
-            "Крышка была плотно закручена — внутри сохранился бумажный бланк-вкладыш с данными бойца."
-        ),
-        "images": ["museum_files/Медальон.jpg"],
-        "clue_name": "Смертный медальон (капсула) и вкладыш",
-        "is_clue": True
+        "images": []
     }
 ]
 
+def img_to_b64_uri(path):
+    if not path or not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("utf-8")
+    return f"data:image/jpeg;base64,{b64}"
+
 def render_simulator():
-    st.subheader("🗺️ Интерактивная карта разведки: д. Цемена (Вахта Памяти)")
+    st.subheader("🗺️ Интерактивная карта поисковых работ: район д. Цемена")
     st.write(
-        "Исследуйте тактическую схему района боевых действий 380-й стрелковой дивизии в Новгородской области. "
-        "Нажимайте на точки на карте, обследуйте местность прибором, изучайте реальные фотографии находок из нашего архива и соберите все улики!"
+        "Настоящая спутниковая и топографическая карта Демянского муниципального округа Новгородской области. "
+        "**Нажимайте на красные маркеры прямо на карте**, чтобы открыть координаты раскопа, описание боёв и фотографии находок отряда."
     )
 
-    if "map_selected_loc" not in st.session_state:
-        st.session_state["map_selected_loc"] = None
-    if "map_visited" not in st.session_state:
-        st.session_state["map_visited"] = set()
+    # Готовим данные точек со встроенными миниатюрами для всплывающих окон прямо на карте
+    map_points_payload = []
+    for p in POINTS:
+        thumbs = []
+        for img_p in p["images"]:
+            uri = img_to_b64_uri(img_p)
+            if uri:
+                thumbs.append(uri)
+        map_points_payload.append({
+            "lat": p["lat"],
+            "lon": p["lon"],
+            "badge": p["badge"],
+            "title": p["title"],
+            "coords": p["coords_str"],
+            "desc": p["desc"],
+            "thumbs": thumbs
+        })
 
-    visited = st.session_state["map_visited"]
-    clues_found = [loc for loc in LOCATIONS if loc["id"] in visited and loc["is_clue"]]
+    points_json = json.dumps(map_points_payload, ensure_ascii=False)
 
-    col_stat1, col_stat2, col_stat3 = st.columns([1.3, 1.3, 1])
-    with col_stat1:
-        st.metric("📍 Обследовано точек на карте", f"{len(visited)} из {len(LOCATIONS)}")
-    with col_stat2:
-        st.metric("🎒 Улик в полевом планшете", f"{len(clues_found)} из 5")
-    with col_stat3:
-        st.write("")
-        if st.button("🔄 Сбросить карту разведки", key="reset_map_sim", use_container_width=True):
-            st.session_state["map_selected_loc"] = None
-            st.session_state["map_visited"] = set()
-            st.rerun()
+    leaflet_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8" />
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <style>
+            body {{ margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
+            #map {{ width: 100%; height: 520px; border-radius: 12px; border: 2px solid #C59B27; }}
+            .custom-pin {{
+                background: #8B1E24;
+                color: #FFFFFF;
+                border: 2px solid #FFD54F;
+                border-radius: 16px;
+                padding: 4px 10px;
+                font-size: 12px;
+                font-weight: bold;
+                white-space: nowrap;
+                box-shadow: 0 3px 8px rgba(0,0,0,0.45);
+                cursor: pointer;
+            }}
+            .custom-pin:hover {{ background: #B71C1C; transform: scale(1.06); }}
+            .popup-card {{ max-width: 290px; }}
+            .popup-badge {{ color: #8B1E24; font-weight: bold; font-size: 11px; text-transform: uppercase; }}
+            .popup-title {{ font-family: Georgia, serif; font-size: 15px; font-weight: bold; color: #2C0B0E; margin: 3px 0; }}
+            .popup-coords {{ font-size: 11px; color: #6E5D41; margin-bottom: 6px; }}
+            .popup-desc {{ font-size: 12.5px; line-height: 1.45; color: #2B2118; margin-bottom: 8px; }}
+            .popup-imgs {{ display: flex; gap: 6px; overflow-x: auto; }}
+            .popup-imgs img {{ width: 100%; max-height: 145px; object-fit: cover; border-radius: 6px; border: 1px solid #D8CBB3; }}
+        </style>
+    </head>
+    <body>
+        <div id="map"></div>
+        <script>
+            var map = L.map('map').setView([57.6815, 32.0610], 14);
 
-    markers_html = ""
-    for loc in LOCATIONS:
-        is_vis = loc["id"] in visited
-        is_sel = st.session_state["map_selected_loc"] == loc["id"]
-        bg_color = "#2E7D32" if is_vis else "#8B1E24"
-        border_color = "#FFD54F" if is_sel else "#FFFFFF"
-        scale = "transform: translate(-50%, -50%) scale(1.15);" if is_sel else "transform: translate(-50%, -50%);"
-        check_mark = "✓ " if is_vis else ""
-        short_label = loc["code"].split("•")[0].strip()
+            var osmLayer = L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+                maxZoom: 18,
+                attribution: '© OpenStreetMap'
+            }});
 
-        markers_html += (
-            f'<div style="position: absolute; left: {loc["x"]}%; top: {loc["y"]}%; {scale} '
-            f'background: {bg_color}; color: #FFFFFF; border: 2px solid {border_color}; '
-            'border-radius: 20px; padding: 4px 10px; font-size: 12px; font-weight: bold; '
-            'box-shadow: 0 3px 8px rgba(0,0,0,0.45); white-space: nowrap; z-index: 2;">'
-            f'{check_mark}{loc["icon"]} {short_label}</div>'
-        )
+            var satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+                maxZoom: 18,
+                attribution: '© Esri Satellite'
+            }});
 
-    map_html = (
-        '<div style="position: relative; width: 100%; height: 320px; border-radius: 12px; border: 2px solid #8C7A5B; '
-        'background: radial-gradient(circle at 20% 30%, rgba(76, 115, 64, 0.38) 0%, transparent 40%), '
-        'radial-gradient(circle at 75% 35%, rgba(65, 102, 56, 0.35) 0%, transparent 45%), '
-        'radial-gradient(circle at 30% 80%, rgba(58, 95, 110, 0.35) 0%, transparent 38%), '
-        'linear-gradient(135deg, #D9CEB2 0%, #C7B893 50%, #B8A77E 100%); '
-        'overflow: hidden; margin-bottom: 10px; font-family: sans-serif;">'
-        '<svg width="100%" height="100%" style="position: absolute; top: 0; left: 0; opacity: 0.45;">'
-        '<defs><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">'
-        '<path d="M 50 0 L 0 0 0 50" fill="none" stroke="#5C4D3C" stroke-width="0.7"/></pattern></defs>'
-        '<rect width="100%" height="100%" fill="url(#grid)" />'
-        '<path d="M 0 190 Q 250 160, 480 220 T 950 240" fill="none" stroke="#3B7A9E" stroke-width="6" opacity="0.65"/>'
-        '<path d="M 120 70 Q 320 120, 560 95 T 880 130" fill="none" stroke="#8B1E24" stroke-width="2.5" stroke-dasharray="8,6"/>'
-        '<ellipse cx="780" cy="225" rx="95" ry="45" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>'
-        '<ellipse cx="220" cy="95" rx="110" ry="50" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>'
-        '</svg>'
-        '<div style="position: absolute; top: 10px; left: 14px; background: rgba(44,11,14,0.85); color: #FDFBF7; '
-        'padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">'
-        '🗺️ КВАДРАТ ПОИСКА: ур. д. Цемена (Сектор 380-й СД)</div>'
-        '<div style="position: absolute; bottom: 10px; right: 14px; background: rgba(255,253,249,0.88); color: #2B2118; '
-        'padding: 4px 10px; border-radius: 6px; font-size: 11px; border: 1px solid #8C7A5B;">'
-        '🔴 Не проверено &nbsp;|&nbsp; 🟢 Обследовано &nbsp;|&nbsp; ┄ Линия обороны 1942 г.</div>'
-        f'{markers_html}</div>'
-    )
-    st.markdown(map_html, unsafe_allow_html=True)
+            var topoLayer = L.tileLayer('https://{{s}}.tile.opentopomap.org/{{z}}/{{x}}/{{y}}.png', {{
+                maxZoom: 17,
+                attribution: '© OpenTopoMap'
+            }});
 
-    st.markdown("**Выберите точку на карте, чтобы выйти на место с прибором и щупом:**")
-    btn_row1 = st.columns(3)
-    btn_row2 = st.columns(3)
-    all_btn_cols = [btn_row1[0], btn_row1[1], btn_row1[2], btn_row2[0], btn_row2[1], btn_row2[2]]
+            satLayer.addTo(map);
 
-    for i, loc in enumerate(LOCATIONS):
-        with all_btn_cols[i]:
-            is_locked = (loc["id"] == "loc_6" and len(clues_found) < 3 and "loc_6" not in visited)
-            if is_locked:
-                st.button(
-                    f"🔒 {loc['code']}",
-                    key=f"btn_{loc['id']}",
-                    disabled=True,
-                    use_container_width=True,
-                    help="Сначала найдите минимум 3 улики в других точках карты!"
-                )
+            L.control.layers({{
+                "🛰️ Спутник (лес и местность)": satLayer,
+                "🗺️ Схема дорог и урочищ": osmLayer,
+                "⛰️ Топографическая карта высот": topoLayer
+            }}, null, {{ collapsed: false }}).addTo(map);
+
+            // Линия рубежа обороны 1942 года
+            var frontLine = [
+                [57.6875, 32.0510],
+                [57.6845, 32.0540],
+                [57.6815, 32.0615],
+                [57.6788, 32.0680],
+                [57.6760, 32.0730]
+            ];
+            L.polyline(frontLine, {{
+                color: '#FFD54F',
+                weight: 3,
+                dashArray: '8, 8',
+                opacity: 0.85
+            }}).addTo(map).bindTooltip("Рубеж боёв 380-й стрелковой дивизии (1942–1943 гг.)");
+
+            var points = {points_json};
+
+            points.forEach(function(pt) {{
+                var icon = L.divIcon({{
+                    className: '',
+                    html: '<div class="custom-pin">' + pt.badge + '</div>',
+                    iconSize: [130, 28],
+                    iconAnchor: [65, 14]
+                }});
+
+                var imgsHtml = '';
+                if (pt.thumbs && pt.thumbs.length > 0) {{
+                    imgsHtml = '<div class="popup-imgs">';
+                    pt.thumbs.forEach(function(src) {{
+                        imgsHtml += '<img src="' + src + '" />';
+                    }});
+                    imgsHtml += '</div>';
+                }}
+
+                var popupHtml =
+                    '<div class="popup-card">' +
+                        '<div class="popup-badge">' + pt.badge + '</div>' +
+                        '<div class="popup-title">' + pt.title + '</div>' +
+                        '<div class="popup-coords">📍 ' + pt.coords + '</div>' +
+                        '<div class="popup-desc">' + pt.desc + '</div>' +
+                        imgsHtml +
+                    '</div>';
+
+                L.marker([pt.lat, pt.lon], {{ icon: icon }})
+                    .addTo(map)
+                    .bindPopup(popupHtml, {{ maxWidth: 310 }});
+            }});
+        </script>
+    </body>
+    </html>
+    """
+
+    components.html(leaflet_html, height=535)
+
+    st.caption("💡 В правом верхнем углу карты можно переключать слои: **Спутник**, **Схема местности** и **Топографическая карта**.")
+    st.divider()
+
+    st.markdown("### 📸 Подробный фотоотчёт по точкам экспедиции")
+    for p in POINTS:
+        with st.expander(f"📍 {p['badge']} — {p['title']} ({p['coords_str']})"):
+            valid_imgs = [img for img in p["images"] if os.path.exists(img)]
+            if valid_imgs:
+                c1, c2 = st.columns([1.4, 1])
+                with c1:
+                    st.write(p["desc"])
+                with c2:
+                    for img_p in valid_imgs:
+                        st.image(img_p, use_container_width=True)
             else:
-                prefix = "✅ " if loc["id"] in visited else f"{loc['icon']} "
-                if st.button(f"{prefix}{loc['code']}", key=f"btn_{loc['id']}", use_container_width=True):
-                    st.session_state["map_selected_loc"] = loc["id"]
-                    st.session_state["map_visited"].add(loc["id"])
-                    st.rerun()
-
-    sel_id = st.session_state["map_selected_loc"]
-    if sel_id:
-        current_loc = next((x for x in LOCATIONS if x["id"] == sel_id), None)
-        if current_loc:
-            st.write("")
-            with st.container(border=True):
-                st.markdown(f"### {current_loc['icon']} {current_loc['code']} — {current_loc['title']}")
-                st.caption(f"📡 **Показания металлоискателя и щупа:** {current_loc['signal']}")
-                st.divider()
-
-                valid_imgs = [p for p in current_loc["images"] if os.path.exists(p)]
-                if valid_imgs:
-                    c_txt, c_img = st.columns([1.3, 1.2])
-                    with c_txt:
-                        st.markdown(current_loc["story"])
-                        if current_loc["is_clue"]:
-                            st.success(f"🎒 Находка добавлена в полевой планшет: **{current_loc['clue_name']}**")
-                    with c_img:
-                        for img_p in valid_imgs:
-                            st.image(img_p, caption="Фото реальной находки из архива отряда", use_container_width=True)
-                else:
-                    st.markdown(current_loc["story"])
-                    if current_loc["is_clue"]:
-                        st.info(f"🎒 Сведения занесены в планшет: **{current_loc['clue_name']}**")
-
-                if current_loc["id"] == "loc_6":
-                    st.divider()
-                    st.markdown("#### 🔬 Полевая экспертиза найденного вкладыша")
-                    st.write("Внутри бакелитового пенала развёрнут бланк образца 1941 года. Проверьте вкладыш с помощью УФ-подсветки, чтобы прочитать имя бойца:")
-                    if st.checkbox("🔦 Включить ультрафиолетовую лампу для проявления выцветших чернил"):
-                        st.markdown(
-                            '<div style="background-color: #1A1438; border: 2px solid #7B61FF; border-radius: 8px; padding: 14px; font-family: monospace; color: #70F3FF; margin: 8px 0;">'
-                            '<div><b>1. Фамилия:</b> К О Н Д Р А Т Ь Е В</div>'
-                            '<div><b>2. Имя, отчество:</b> И в а н &nbsp; С е м ё н о в и ч (1918 г.р.)</div>'
-                            '<div><b>3. Призван:</b> А ч и н с к и м &nbsp; Р В К, &nbsp; К р а с н о я р с к и й &nbsp; к р а й</div>'
-                            '<div><b>4. Адрес семьи:</b> с. Б е л ы й &nbsp; Я р, &nbsp; А ч и н с к и й &nbsp; р - н</div>'
-                            '</div>',
-                            unsafe_allow_html=True
-                        )
-                        st.success("🎖️ **Имя героя возвращено из небытия!** Именно так поисковики отряда им. Ф.А. Колтыги возвращают солдат домой.")
-
-    if visited:
-        st.write("")
-        with st.expander(f"🎒 Полевой планшет поисковика — собранные находки ({len(visited)} из {len(LOCATIONS)})", expanded=True):
-            cols_inv = st.columns(3)
-            for idx_v, loc in enumerate([l for l in LOCATIONS if l["id"] in visited]):
-                with cols_inv[idx_v % 3]:
-                    with st.container(border=True):
-                        st.markdown(f"**{loc['icon']} {loc['clue_name']}**")
-                        st.caption(loc["code"])
-                        if loc["images"] and os.path.exists(loc["images"][0]):
-                            st.image(loc["images"][0], use_container_width=True)
+                st.write(p["desc"])
