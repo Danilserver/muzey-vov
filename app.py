@@ -19,6 +19,9 @@ except ImportError:
     QUIZ_QUESTIONS = []
 
 from achinsk_sections import render_immortal_regiment
+from achinsk_sections import render_immortal_regiment
+from labels_generator import render_labels_generator
+
 
 st.set_page_config(
     page_title="Виртуальный музей поискового отряда им. Ф.А. Колтыги",
@@ -948,6 +951,8 @@ def show_about_and_guestbook():
 
 def show_admin_panel():
     st.subheader("⚙️ Управление сайтом, меню и архивом")
+    with st.expander("🖨️ Печать музейных этикеток с QR-кодами для витрин (PDF)", expanded=False):
+        render_labels_generator(exhibits, SITE_URL)
 
     with st.expander("🧭 Настройка пунктов меню сайта (переименовать, скрыть, добавить свой раздел)", expanded=True):
         st.caption("Здесь вы можете изменить названия разделов, временно скрыть любой пункт от посетителей или создать новую страницу с текстом.")
