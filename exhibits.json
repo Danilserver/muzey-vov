@@ -223,5 +223,16 @@
         "model_3d": null,
         "video": null,
         "audio": null
+    },
+    {
+        "title": "Медальон ",
+        "category": "Личные вещи солдат и офицеров РККА",
+        "description": "-",
+        "full_story": "-",
+        "image": null,
+        "extra_images": [],
+        "model_3d": "museum_files/20261130_043001_41001a.glb",
+        "video": null,
+        "audio": null
     }
 ]
