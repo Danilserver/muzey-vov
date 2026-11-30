@@ -22,7 +22,7 @@ st.set_page_config(
     page_title="Виртуальный музей поискового отряда им. Ф.А. Колтыги",
     page_icon="🎖️",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 ADMIN_LOGIN = "admin"
@@ -323,6 +323,8 @@ if "is_admin" not in st.session_state:
     st.session_state["is_admin"] = False
 if "candle_lit" not in st.session_state:
     st.session_state["candle_lit"] = False
+if "show_login_box" not in st.session_state:
+    st.session_state["show_login_box"] = False
 if "selected_exhibit_idx" not in st.session_state:
     st.session_state["selected_exhibit_idx"] = None
 
@@ -347,42 +349,51 @@ stats = load_json(STATS_FILE, {"candles": 142, "guestbook": []})
 exhibits = load_json(DATA_FILE, [])
 album_photos = load_json(ALBUM_FILE, [])
 
-with st.sidebar:
-    st.markdown("### 🕯️ Акция «Свеча памяти»")
-    st.write(f"Зажжено свечей в память о героях-земляках: **{stats['candles']}**")
+is_admin = st.session_state["is_admin"]
+
+# Верхняя компактная панель (Свеча памяти + Вход для админа)
+top_col1, top_col2, top_col3 = st.columns([2.2, 1.3, 1.1])
+with top_col1:
+    st.caption(f"🕯️ Акция «Свеча памяти» — зажжено свечей: **{stats['candles']}**")
+with top_col2:
     if not st.session_state["candle_lit"]:
-        if st.button("🕯️ Зажечь свечу памяти", key="sb_candle", use_container_width=True):
+        if st.button("🕯️ Зажечь свечу памяти", key="top_candle", use_container_width=True):
             stats["candles"] += 1
             save_json(STATS_FILE, stats, "Зажжена свеча памяти")
             st.session_state["candle_lit"] = True
             st.rerun()
     else:
-        st.success("Ваша свеча памяти горит. Спасибо!")
-
-    st.divider()
-    st.markdown("### 🔐 Кабинет хранителя")
-    if not st.session_state["is_admin"]:
-        with st.form("sidebar_login_form"):
-            login_input = st.text_input("Логин")
-            password_input = st.text_input("Пароль", type="password")
-            login_btn = st.form_submit_button("Войти", use_container_width=True)
-            if login_btn:
-                if login_input.strip() == ADMIN_LOGIN and password_input.strip() == ADMIN_PASSWORD:
-                    st.session_state["is_admin"] = True
-                    st.rerun()
-                else:
-                    st.error("Неверный логин или пароль")
+        st.caption("✅ Ваша свеча горит")
+with top_col3:
+    if not is_admin:
+        if st.button("🔐 Вход для админа", key="top_login_toggle", use_container_width=True):
+            st.session_state["show_login_box"] = not st.session_state["show_login_box"]
+            st.rerun()
     else:
-        st.success("✅ Режим администратора")
-        if get_github_token():
-            st.caption("☁️ Автосохранение на GitHub активно")
-        else:
-            st.warning("⚠️ Добавьте GITHUB_TOKEN в Secrets на Streamlit Cloud для вечного сохранения.")
-        if st.button("🚪 Выйти", key="sb_logout", use_container_width=True):
+        if st.button("🚪 Выйти (Админ)", key="top_logout", use_container_width=True):
             st.session_state["is_admin"] = False
             st.rerun()
 
-is_admin = st.session_state["is_admin"]
+if st.session_state["show_login_box"] and not is_admin:
+    with st.container(border=True):
+        st.markdown("#### 🔐 Авторизация администратора музея")
+        with st.form("main_login_form"):
+            l_col1, l_col2, l_col3 = st.columns([1.5, 1.5, 1])
+            with l_col1:
+                m_login = st.text_input("Логин", placeholder="Введите логин")
+            with l_col2:
+                m_pass = st.text_input("Пароль", type="password", placeholder="Введите пароль")
+            with l_col3:
+                st.write("")
+                st.write("")
+                m_submit = st.form_submit_button("Войти", use_container_width=True)
+            if m_submit:
+                if m_login.strip() == ADMIN_LOGIN and m_pass.strip() == ADMIN_PASSWORD:
+                    st.session_state["is_admin"] = True
+                    st.session_state["show_login_box"] = False
+                    st.rerun()
+                else:
+                    st.error("Неверный логин или пароль!")
 
 logo_html = get_logo_html()
 st.markdown(f"""
