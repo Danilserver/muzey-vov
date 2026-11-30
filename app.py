@@ -18,12 +18,6 @@ try:
 except ImportError:
     QUIZ_QUESTIONS = []
 
-try:
-    from simulator import render_simulator
-except ImportError:
-    def render_simulator():
-        st.warning("Файл simulator.py не найден в репозитории.")
-
 st.set_page_config(
     page_title="Виртуальный музей поискового отряда им. Ф.А. Колтыги",
     page_icon="🎖️",
@@ -43,6 +37,7 @@ ALBUM_DIR = "album_files"
 DATA_FILE = "exhibits.json"
 ALBUM_FILE = "album.json"
 STATS_FILE = "site_stats.json"
+CUSTOM_LOGO_PATH = "museum_files/site_logo.png"
 
 os.makedirs(MEDIA_DIR, exist_ok=True)
 os.makedirs(ALBUM_DIR, exist_ok=True)
@@ -54,9 +49,6 @@ st.markdown("""
         color: #26201B;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    header[data-testid="stHeader"] {
-        background: transparent !important;
-    }
     div[data-testid="stToolbar"],
     div[data-testid="stDecoration"],
     div[data-testid="stStatusWidget"],
@@ -65,9 +57,12 @@ st.markdown("""
         visibility: hidden !important;
         display: none !important;
     }
+    header[data-testid="stHeader"] {
+        background-color: transparent !important;
+    }
     .block-container {
         max-width: 1040px !important;
-        padding-top: 1rem !important;
+        padding-top: 1.5rem !important;
         padding-bottom: 3rem !important;
         padding-left: 1.5rem !important;
         padding-right: 1.5rem !important;
@@ -144,8 +139,8 @@ st.markdown("""
         max-width: 72ch;
     }
     button[data-baseweb="tab"] {
-        padding: 8px 12px !important;
-        font-size: 0.92rem !important;
+        padding: 8px 14px !important;
+        font-size: 0.95rem !important;
         font-weight: 500 !important;
     }
     .stButton > button {
@@ -248,17 +243,24 @@ def save_media_and_sync(uploaded_file, target_dir):
     github_push_file(file_path, file_path, f"Добавлен файл {os.path.basename(file_path)}")
     return file_path
 
+def save_custom_logo(uploaded_logo):
+    img = Image.open(uploaded_logo)
+    if img.mode != "RGBA":
+        img = img.convert("RGBA")
+    img.thumbnail((400, 400))
+    img.save(CUSTOM_LOGO_PATH, format="PNG", optimize=True)
+    return github_push_file(CUSTOM_LOGO_PATH, CUSTOM_LOGO_PATH, "Обновлена эмблема музея")
+
 def load_json(file_path, default_val):
     if os.path.exists(file_path):
         with open(file_path, "r", encoding="utf-8") as f:
             return json.load(f)
     return default_val
 
-def save_json(file_path, data, sync_msg="Обновление данных музея", sync_github=True):
+def save_json(file_path, data, sync_msg="Обновление данных музея"):
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
-    if sync_github:
-        github_push_file(file_path, file_path, sync_msg)
+    github_push_file(file_path, file_path, sync_msg)
 
 def fix_path(path, fallback_dir=MEDIA_DIR):
     if not path:
@@ -296,12 +298,11 @@ def format_museum_text(raw_text):
     return formatted
 
 def get_logo_html():
-    for candidate in [f"{MEDIA_DIR}/site_logo.png", "logo.png", f"{MEDIA_DIR}/logo.png"]:
-        custom_logo = fix_path(candidate, MEDIA_DIR)
-        if custom_logo:
-            with open(custom_logo, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("utf-8")
-            return f'<img src="data:image/png;base64,{b64}" alt="Эмблема отряда" style="width: 88px; height: 88px; border-radius: 50%; border: 2px solid #C59B27; box-shadow: 0 3px 10px rgba(0,0,0,0.35); flex-shrink: 0; object-fit: cover;">'
+    custom_logo = fix_path(CUSTOM_LOGO_PATH, MEDIA_DIR) or fix_path("logo.png", MEDIA_DIR)
+    if custom_logo:
+        with open(custom_logo, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+        return f'<img src="data:image/png;base64,{b64}" alt="Эмблема отряда" style="width: 88px; height: 88px; border-radius: 50%; border: 2px solid #C59B27; box-shadow: 0 3px 10px rgba(0,0,0,0.35); flex-shrink: 0; object-fit: cover;">'
     return '<div style="width: 82px; height: 82px; border-radius: 50%; border: 2px solid #C59B27; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-size: 38px; flex-shrink: 0;">🎖️</div>'
 
 def find_hero_portrait(keyword, exhibits_list):
@@ -335,12 +336,6 @@ if "show_login_box" not in st.session_state:
     st.session_state["show_login_box"] = False
 if "selected_exhibit_idx" not in st.session_state:
     st.session_state["selected_exhibit_idx"] = None
-if "visit_counted" not in st.session_state:
-    st.session_state["visit_counted"] = False
-if "viewed_items" not in st.session_state:
-    st.session_state["viewed_items"] = set()
-if "quiz_logged" not in st.session_state:
-    st.session_state["quiz_logged"] = False
 
 if "item" in st.query_params:
     try:
@@ -362,19 +357,24 @@ if "quiz_selected_opt" not in st.session_state:
 stats = load_json(STATS_FILE, {"candles": 142, "guestbook": []})
 stats.setdefault("total_visits", 0)
 stats.setdefault("daily_visits", {})
-stats.setdefault("item_views", {})
-stats.setdefault("quiz_runs", 0)
+stats.setdefault("exhibit_views", {})
+stats.setdefault("quiz_completions", 0)
 stats.setdefault("quiz_total_score", 0)
+stats.setdefault("quiz_total_questions", 0)
 
-exhibits = load_json(DATA_FILE, [])
-album_photos = load_json(ALBUM_FILE, [])
-
-if not st.session_state["visit_counted"]:
+if "visit_counted" not in st.session_state:
+    st.session_state["visit_counted"] = True
     today_str = datetime.now().strftime("%Y-%m-%d")
     stats["total_visits"] += 1
     stats["daily_visits"][today_str] = stats["daily_visits"].get(today_str, 0) + 1
-    st.session_state["visit_counted"] = True
-    save_json(STATS_FILE, stats, "Обновление статистики посещений", sync_github=(stats["total_visits"] % 5 == 0))
+    if stats["total_visits"] % 5 == 0:
+        save_json(STATS_FILE, stats, "Обновление статистики посещений")
+    else:
+        with open(STATS_FILE, "w", encoding="utf-8") as f:
+            json.dump(stats, f, ensure_ascii=False, indent=4)
+
+exhibits = load_json(DATA_FILE, [])
+album_photos = load_json(ALBUM_FILE, [])
 
 with st.sidebar:
     st.markdown("### 🕯️ Акция «Свеча памяти»")
@@ -506,14 +506,15 @@ def show_exhibit_detail(orig_idx):
         return
 
     item = exhibits[orig_idx]
-    item_title = item.get("title", f"Экспонат #{orig_idx}")
-
-    if orig_idx not in st.session_state["viewed_items"]:
-        st.session_state["viewed_items"].add(orig_idx)
-        stats["item_views"][item_title] = stats["item_views"].get(item_title, 0) + 1
-        save_json(STATS_FILE, stats, "Обновление просмотров", sync_github=False)
-
     is_hero = (item.get("category") == HEROES_CATEGORY)
+
+    view_key = f"viewed_ex_{orig_idx}"
+    if view_key not in st.session_state:
+        st.session_state[view_key] = True
+        title_key = item.get("title", f"Экспонат #{orig_idx}")
+        stats["exhibit_views"][title_key] = stats["exhibit_views"].get(title_key, 0) + 1
+        with open(STATS_FILE, "w", encoding="utf-8") as f:
+            json.dump(stats, f, ensure_ascii=False, indent=4)
 
     back_btn_text = "⬅️ Вернуться к списку Героев" if is_hero else "⬅️ Вернуться ко всем экспонатам зала"
     if st.button(back_btn_text, key="back_to_hall"):
@@ -522,9 +523,9 @@ def show_exhibit_detail(orig_idx):
         st.rerun()
 
     with st.container(border=True):
-        views_count = stats["item_views"].get(item_title, 1)
         st.markdown(f"## {item['title']}")
-        st.caption(f"📍 Раздел: **{item['category']}** • 👁️ Просмотров: **{views_count}**")
+        views_cnt = stats["exhibit_views"].get(item.get("title", ""), 1)
+        st.caption(f"📍 Раздел: **{item['category']}** • 👁️ Просмотров: **{views_cnt}**")
         st.divider()
 
         col_left, col_right = st.columns([1.1, 1.4])
@@ -733,10 +734,11 @@ def show_quiz():
         score = st.session_state["quiz_score"]
         percent = int((score / total_q) * 100)
 
-        if not st.session_state["quiz_logged"]:
-            stats["quiz_runs"] += 1
+        if "quiz_saved_this_run" not in st.session_state:
+            st.session_state["quiz_saved_this_run"] = True
+            stats["quiz_completions"] += 1
             stats["quiz_total_score"] += score
-            st.session_state["quiz_logged"] = True
+            stats["quiz_total_questions"] += total_q
             save_json(STATS_FILE, stats, "Завершено прохождение квиза")
 
         with st.container(border=True):
@@ -754,7 +756,8 @@ def show_quiz():
                 st.session_state["quiz_answered"] = False
                 st.session_state["quiz_last_correct"] = None
                 st.session_state["quiz_selected_opt"] = None
-                st.session_state["quiz_logged"] = False
+                if "quiz_saved_this_run" in st.session_state:
+                    del st.session_state["quiz_saved_this_run"]
                 st.rerun()
         return
 
@@ -874,97 +877,88 @@ def show_photo_album():
                                     st.rerun()
 
 def show_admin_stats():
-    st.subheader("📊 Статистика посещаемости и состояния архива")
-    st.write("Сводная аналитика работы виртуального музея (доступна только администратору).")
+    st.subheader("📊 Статистика посещаемости и работы виртуального музея")
+    st.caption("Раздел доступен только администратору сайта.")
 
     today_str = datetime.now().strftime("%Y-%m-%d")
     today_visits = stats["daily_visits"].get(today_str, 0)
-    quiz_runs = stats.get("quiz_runs", 0)
-    avg_quiz = round(stats.get("quiz_total_score", 0) / quiz_runs, 1) if quiz_runs > 0 else 0.0
+    quiz_done = stats.get("quiz_completions", 0)
+    avg_quiz = 0
+    if stats.get("quiz_total_questions", 0) > 0:
+        avg_quiz = int((stats["quiz_total_score"] / stats["quiz_total_questions"]) * 100)
 
     s1, s2, s3, s4 = st.columns(4)
     with s1:
-        st.metric("👥 Всего посещений", stats["total_visits"], f"+{today_visits} сегодня")
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{stats["total_visits"]}</div><div class="stat-label">Всего посещений сайта</div></div>', unsafe_allow_html=True)
     with s2:
-        st.metric("🕯️ Свечей памяти", stats["candles"])
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{today_visits}</div><div class="stat-label">Посещений за сегодня</div></div>', unsafe_allow_html=True)
     with s3:
-        st.metric("🎯 Пройдено квизов", quiz_runs)
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{stats["candles"]}</div><div class="stat-label">Зажжено свечей памяти</div></div>', unsafe_allow_html=True)
     with s4:
-        st.metric("⭐ Средний балл квиза", f"{avg_quiz} / {len(QUIZ_QUESTIONS) if QUIZ_QUESTIONS else 29}")
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{quiz_done} ({avg_quiz}%)</div><div class="stat-label">Прохождений квиза (ср. балл)</div></div>', unsafe_allow_html=True)
 
     st.write("")
-    if stats["daily_visits"]:
-        with st.container(border=True):
-            st.markdown("#### 📈 Динамика посещений по дням")
-            df_visits = pd.DataFrame(
-                sorted(stats["daily_visits"].items()),
-                columns=["Дата", "Посещений"]
-            ).tail(60)
-            st.bar_chart(df_visits.set_index("Дата"))
 
-    col_st1, col_st2 = st.columns(2)
+    with st.container(border=True):
+        st.markdown("#### 📈 Динамика посещений по дням")
+        daily = stats.get("daily_visits", {})
+        if daily:
+            df_daily = pd.DataFrame(
+                [{"Дата": d, "Посещения": cnt} for d, cnt in sorted(daily.items())[-60:]]
+            ).set_index("Дата")
+            st.bar_chart(df_daily)
+        else:
+            st.info("Данных по дням пока недостаточно.")
+
+    col_st1, col_st2 = st.columns([1.3, 1])
+
     with col_st1:
         with st.container(border=True):
-            st.markdown("#### 🏆 Топ-10 самых просматриваемых карточек")
-            if stats["item_views"]:
-                sorted_views = sorted(stats["item_views"].items(), key=lambda x: x[1], reverse=True)[:10]
-                df_views = pd.DataFrame(sorted_views, columns=["Карточка / Герой", "Просмотров"])
+            st.markdown("#### 👁️ Самые популярные карточки (Топ-10)")
+            views_dict = stats.get("exhibit_views", {})
+            if views_dict:
+                sorted_views = sorted(views_dict.items(), key=lambda x: x[1], reverse=True)[:10]
+                df_views = pd.DataFrame(sorted_views, columns=["Название карточки", "Просмотры"])
                 st.dataframe(df_views, use_container_width=True, hide_index=True)
             else:
-                st.info("Статистика просмотров карточек начнёт накапливаться при открытии экспонатов.")
+                st.info("Пока нет зафиксированных открытий карточек.")
 
     with col_st2:
         with st.container(border=True):
-            st.markdown("#### 🏛️ Наполненность залов и медиаархива")
-            cat_counts = {cat: 0 for cat in CATEGORIES}
+            st.markdown("#### 🏛️ Наполненность архива")
+            cat_counts = {}
             with_photo = 0
             with_3d = 0
             with_audio = 0
             for item in exhibits:
-                cat = item.get("category")
-                if cat in cat_counts:
-                    cat_counts[cat] += 1
-                if fix_path(item.get("image"), MEDIA_DIR):
+                cat = item.get("category", "Без категории")
+                cat_counts[cat] = cat_counts.get(cat, 0) + 1
+                if item.get("image"):
                     with_photo += 1
-                if fix_path(item.get("model_3d"), MEDIA_DIR):
+                if item.get("model_3d"):
                     with_3d += 1
-                if fix_path(item.get("audio"), MEDIA_DIR):
+                if item.get("audio"):
                     with_audio += 1
 
-            df_cats = pd.DataFrame(list(cat_counts.items()), columns=["Зал музея", "Записей"])
-            st.dataframe(df_cats, use_container_width=True, hide_index=True)
-            st.caption(
-                f"🖼️ С фото: **{with_photo}/{len(exhibits)}** • "
-                f"🧊 С 3D: **{with_3d}** • "
-                f"🎧 С аудио: **{with_audio}** • "
-                f"📸 Фото в альбоме: **{len(album_photos)}** • "
-                f"✍️ Отзывов: **{len(stats['guestbook'])}**"
-            )
+            st.write(f"• Всего карточек в базе: **{len(exhibits)}**")
+            st.write(f"• С фотографиями: **{with_photo}** из {len(exhibits)}")
+            st.write(f"• С 3D-моделями: **{with_3d}**")
+            st.write(f"• С аудиогидом: **{with_audio}**")
+            st.write(f"• Фото в альбоме отряда: **{len(album_photos)}**")
+            st.write(f"• Записей в книге отзывов: **{len(stats.get('guestbook', []))}**")
 
-    if st.button("☁️ Синхронизировать статистику с GitHub сейчас", key="sync_stats_now"):
-        save_json(STATS_FILE, stats, "Ручная синхронизация статистики музея", sync_github=True)
-        st.success("Статистика успешно сохранена в репозиторий GitHub!")
+            st.divider()
+            for c_name, c_cnt in cat_counts.items():
+                st.caption(f"📁 {c_name}: **{c_cnt}**")
+
+    if st.button("☁️ Принудительно сохранить статистику на GitHub", key="sync_stats_now"):
+        if save_json(STATS_FILE, stats, "Ручная синхронизация статистики"):
+            st.success("Статистика сохранена в репозиторий GitHub!")
 
 if is_admin:
-    main_tabs = st.tabs([
-        "🖼️ Залы музея",
-        "🎯 Квиз: Герои Ачинска",
-        "🔎 Симулятор поисковика",
-        "📸 Фотоальбом",
-        "🗺️ География Вахты Памяти",
-        "📖 О нас и отзывы",
-        "➕ Управление сайтом",
-        "📊 Статистика"
-    ])
+    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы", "➕ Управление сайтом", "📊 Статистика"])
 else:
-    main_tabs = st.tabs([
-        "🖼️ Залы музея",
-        "🎯 Квиз: Герои Ачинска",
-        "🔎 Симулятор поисковика",
-        "📸 Фотоальбом",
-        "🗺️ География Вахты Памяти",
-        "📖 О нас и отзывы"
-    ])
+    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы"])
 
 with main_tabs[0]:
     show_museum()
@@ -973,12 +967,9 @@ with main_tabs[1]:
     show_quiz()
 
 with main_tabs[2]:
-    render_simulator()
-
-with main_tabs[3]:
     show_photo_album()
 
-with main_tabs[4]:
+with main_tabs[3]:
     st.subheader("🗺️ География поисковых экспедиций отряда")
     st.write("Бойцы Ачинского поискового отряда имени Героя Советского Союза Ф.А. Колтыги регулярно выезжают из Красноярского края в Новгородскую область для участия во Всероссийской акции «Вахта Памяти».")
     
@@ -1030,7 +1021,7 @@ with main_tabs[4]:
             "За время боёв на Демянской земле погибло более 148 тысяч советских воинов. Возвращение их имён из небытия — главная задача поискового отряда имени Героя Советского Союза Ф. А. Колтыги."
         )
 
-with main_tabs[5]:
+with main_tabs[4]:
     with st.container(border=True):
         st.subheader("🔎 О поисковом отряде имени Героя Советского Союза Ф.А. Колтыги")
         st.write(
@@ -1077,26 +1068,23 @@ with main_tabs[5]:
                         st.rerun()
 
 if is_admin:
-    with main_tabs[6]:
-        with st.expander("🛡️ Эмблема виртуального музея (замена логотипа в шапке)", expanded=False):
-            st.write("Загрузите изображение (PNG или JPG), чтобы установить или обновить круглую эмблему отряда в шапке сайта.")
-            with st.form("change_logo_form", clear_on_submit=True):
-                new_logo_file = st.file_uploader("Выберите файл эмблемы (PNG, JPG)", type=["png", "jpg", "jpeg"])
-                if st.form_submit_button("💾 Установить новую эмблему"):
+    with main_tabs[5]:
+        with st.container(border=True):
+            st.subheader("🛡️ Эмблема виртуального музея")
+            st.write("Загрузите логотип или эмблему поискового отряда (PNG или JPG) — она сразу обновится в шапке сайта и сохранится в архиве.")
+            with st.form("logo_upload_form", clear_on_submit=True):
+                new_logo_file = st.file_uploader("Выберите файл новой эмблемы", type=["png", "jpg", "jpeg"])
+                if st.form_submit_button("🖼️ Установить новую эмблему"):
                     if new_logo_file is None:
-                        st.error("Сначала выберите файл с изображением!")
+                        st.error("Сначала выберите картинку с эмблемой!")
                     else:
-                        with st.spinner("Обновляем эмблему на сайте и в GitHub..."):
-                            logo_img = Image.open(new_logo_file).convert("RGBA")
-                            logo_img.thumbnail((400, 400))
-                            logo_save_path = f"{MEDIA_DIR}/site_logo.png"
-                            logo_img.save(logo_save_path, format="PNG", optimize=True)
-                            github_push_file(logo_save_path, logo_save_path, "Обновлена эмблема музея")
-                        st.success("Эмблема успешно обновлена!")
+                        with st.spinner("Обновляем эмблему в шапке музея..."):
+                            save_custom_logo(new_logo_file)
+                        st.success("Новая эмблема успешно установлена!")
                         st.rerun()
 
-        st.divider()
-        st.subheader("Добавление новой записи / экспоната в цифровой архив")
+        st.write("")
+        st.subheader("➕ Добавление новой записи / экспоната в цифровой архив")
         with st.form("add_exhibit_form", clear_on_submit=True):
             title = st.text_input("ФИО Героя или название экспоната *")
             category = st.selectbox("Выберите зал / раздел музея", CATEGORIES)
@@ -1140,5 +1128,5 @@ if is_admin:
                         save_json(DATA_FILE, exhibits, f"Добавлена карточка: {title}")
                     st.success(f"Запись «{title}» добавлена в раздел «{category}»!")
 
-    with main_tabs[7]:
+    with main_tabs[6]:
         show_admin_stats()
