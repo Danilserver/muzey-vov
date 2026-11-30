@@ -258,10 +258,11 @@ def load_json(file_path, default_val):
             return json.load(f)
     return default_val
 
-def save_json(file_path, data, sync_msg="Обновление данных музея"):
+def save_json(file_path, data, sync_msg="Обновление данных музея", push_github=True):
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
-    github_push_file(file_path, file_path, sync_msg)
+    if push_github:
+        github_push_file(file_path, file_path, sync_msg)
 
 def fix_path(path, fallback_dir=MEDIA_DIR):
     if not path:
@@ -337,6 +338,10 @@ if "show_login_box" not in st.session_state:
     st.session_state["show_login_box"] = False
 if "selected_exhibit_idx" not in st.session_state:
     st.session_state["selected_exhibit_idx"] = None
+if "visit_counted" not in st.session_state:
+    st.session_state["visit_counted"] = False
+if "viewed_items" not in st.session_state:
+    st.session_state["viewed_items"] = set()
 
 if "item" in st.query_params:
     try:
@@ -355,9 +360,37 @@ if "quiz_last_correct" not in st.session_state:
 if "quiz_selected_opt" not in st.session_state:
     st.session_state["quiz_selected_opt"] = None
 
-stats = load_json(STATS_FILE, {"candles": 142, "guestbook": []})
+stats = load_json(STATS_FILE, {
+    "candles": 142,
+    "guestbook": [],
+    "total_visits": 0,
+    "daily_visits": {},
+    "item_views": {},
+    "quiz_completions": 0,
+    "quiz_total_score": 0
+})
+stats.setdefault("total_visits", 0)
+stats.setdefault("daily_visits", {})
+stats.setdefault("item_views", {})
+stats.setdefault("quiz_completions", 0)
+stats.setdefault("quiz_total_score", 0)
+
 exhibits = load_json(DATA_FILE, [])
 album_photos = load_json(ALBUM_FILE, [])
+
+# Подсчёт уникального визита в рамках сессии
+if not st.session_state["visit_counted"]:
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    stats["total_visits"] += 1
+    stats["daily_visits"][today_str] = stats["daily_visits"].get(today_str, 0) + 1
+    # Оставляем историю посещений за последние 60 дней
+    if len(stats["daily_visits"]) > 60:
+        for old_k in sorted(stats["daily_visits"].keys())[:-60]:
+            del stats["daily_visits"][old_k]
+    st.session_state["visit_counted"] = True
+    # Синхронизируем с GitHub каждые 5 визитов, чтобы не перегружать API
+    should_push = (stats["total_visits"] % 5 == 0)
+    save_json(STATS_FILE, stats, "Обновление счётчика посещений", push_github=should_push)
 
 is_admin = st.session_state["is_admin"]
 
@@ -369,7 +402,7 @@ with top_col2:
     if not st.session_state["candle_lit"]:
         if st.button("🕯️ Зажечь свечу памяти", key="top_candle", use_container_width=True):
             stats["candles"] += 1
-            save_json(STATS_FILE, stats, "Зажжена свеча памяти")
+            save_json(STATS_FILE, stats, "Зажжена свеча памяти", push_github=True)
             st.session_state["candle_lit"] = True
             st.rerun()
     else:
@@ -454,6 +487,15 @@ def show_exhibit_detail(orig_idx):
         return
 
     item = exhibits[orig_idx]
+    item_title = item.get("title", "Без названия")
+
+    # Фиксация просмотра экспоната/Героя
+    if orig_idx not in st.session_state["viewed_items"]:
+        st.session_state["viewed_items"].add(orig_idx)
+        stats["item_views"][item_title] = stats["item_views"].get(item_title, 0) + 1
+        total_v = sum(stats["item_views"].values())
+        save_json(STATS_FILE, stats, "Обновление просмотров карточек", push_github=(total_v % 5 == 0))
+
     is_hero = (item.get("category") == HEROES_CATEGORY)
 
     back_btn_text = "⬅️ Вернуться к списку Героев" if is_hero else "⬅️ Вернуться ко всем экспонатам зала"
@@ -463,8 +505,9 @@ def show_exhibit_detail(orig_idx):
         st.rerun()
 
     with st.container(border=True):
-        st.markdown(f"## {item['title']}")
-        st.caption(f"📍 Раздел: **{item['category']}**")
+        st.markdown(f"## {item_title}")
+        views_count = stats["item_views"].get(item_title, 1)
+        st.caption(f"📍 Раздел: **{item['category']}** • 👁️ Просмотров: **{views_count}**")
         st.divider()
 
         col_left, col_right = st.columns([1.1, 1.4])
@@ -737,6 +780,10 @@ def show_quiz():
             
             btn_label = "Следующий вопрос ➡️" if curr + 1 < total_q else "Посмотреть итоги 🏆"
             if st.button(btn_label, key=f"next_q_{curr}"):
+                if curr + 1 == total_q:
+                    stats["quiz_completions"] += 1
+                    stats["quiz_total_score"] += st.session_state["quiz_score"]
+                    save_json(STATS_FILE, stats, "Завершено прохождение квиза", push_github=True)
                 st.session_state["quiz_idx"] += 1
                 st.session_state["quiz_answered"] = False
                 st.session_state["quiz_last_correct"] = None
@@ -805,10 +852,103 @@ def show_photo_album():
                                     save_json(ALBUM_FILE, album_photos, "Удалено фото из альбома")
                                     st.rerun()
 
+def show_admin_stats():
+    st.subheader("📊 Статистика посещаемости и активности музея")
+    st.caption("Раздел виден только после авторизации администратора.")
+
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_visits = stats.get("daily_visits", {}).get(today_str, 0)
+    total_visits = stats.get("total_visits", 0)
+    quiz_done = stats.get("quiz_completions", 0)
+    avg_quiz = round(stats.get("quiz_total_score", 0) / quiz_done, 1) if quiz_done > 0 else 0
+
+    m1, m2, m3, m4 = st.columns(4)
+    with m1:
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{total_visits}</div><div class="stat-label">Всего посещений сайта</div></div>', unsafe_allow_html=True)
+    with m2:
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{today_visits}</div><div class="stat-label">Посещений сегодня</div></div>', unsafe_allow_html=True)
+    with m3:
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{stats.get("candles", 0)}</div><div class="stat-label">Зажжено свечей памяти</div></div>', unsafe_allow_html=True)
+    with m4:
+        st.markdown(f'<div class="stat-card"><div class="stat-num">{quiz_done}</div><div class="stat-label">Пройдено квизов (ср. балл {avg_quiz})</div></div>', unsafe_allow_html=True)
+
+    st.write("")
+
+    # График посещений по дням
+    daily_data = stats.get("daily_visits", {})
+    if daily_data:
+        with st.container(border=True):
+            st.markdown("#### 📈 Динамика посещений по дням")
+            df_days = pd.DataFrame({
+                "Дата": list(daily_data.keys()),
+                "Посещений": list(daily_data.values())
+            }).sort_values("Дата")
+            st.bar_chart(df_days.set_index("Дата"), color="#8B1E24")
+
+    col_st1, col_st2 = st.columns(2)
+
+    # Популярные карточки и экспонаты
+    with col_st1:
+        with st.container(border=True):
+            st.markdown("#### 👁️ Самые просматриваемые карточки")
+            item_views = stats.get("item_views", {})
+            if not item_views:
+                st.info("Пока нет данных о просмотрах отдельных карточек.")
+            else:
+                sorted_views = sorted(item_views.items(), key=lambda x: x[1], reverse=True)[:10]
+                df_views = pd.DataFrame(sorted_views, columns=["Экспонат / Герой", "Просмотров"])
+                st.dataframe(df_views, use_container_width=True, hide_index=True)
+
+    # Наполненность залов музея
+    with col_st2:
+        with st.container(border=True):
+            st.markdown("#### 🏛️ Наполненность залов и медиаархива")
+            cat_counts = {}
+            with_photo = 0
+            with_3d = 0
+            with_audio = 0
+            for ex in exhibits:
+                cat_name = ex.get("category", "Без категории")
+                cat_counts[cat_name] = cat_counts.get(cat_name, 0) + 1
+                if ex.get("image"):
+                    with_photo += 1
+                if ex.get("model_3d"):
+                    with_3d += 1
+                if ex.get("audio"):
+                    with_audio += 1
+
+            df_cats = pd.DataFrame(list(cat_counts.items()), columns=["Зал музея", "Записей"])
+            st.dataframe(df_cats, use_container_width=True, hide_index=True)
+            st.caption(
+                f"📸 С фото: **{with_photo} из {len(exhibits)}** • "
+                f"🧊 3D-моделей: **{with_3d}** • "
+                f"🎧 Аудио: **{with_audio}** • "
+                f"🖼️ Фото в альбоме: **{len(album_photos)}** • "
+                f"✍️ Отзывов: **{len(stats.get('guestbook', []))}**"
+            )
+
+    if st.button("☁️ Принудительно сохранить статистику на GitHub", key="force_sync_stats"):
+        save_json(STATS_FILE, stats, "Ручная синхронизация статистики музея", push_github=True)
+        st.success("Статистика успешно сохранена в репозиторий GitHub!")
+
 if is_admin:
-    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы", "➕ Управление сайтом"])
+    main_tabs = st.tabs([
+        "🖼️ Залы музея",
+        "🎯 Квиз: Герои Ачинска",
+        "📸 Фотоальбом",
+        "🗺️ География Вахты Памяти",
+        "📖 О нас и отзывы",
+        "📊 Статистика",
+        "➕ Управление сайтом"
+    ])
 else:
-    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы"])
+    main_tabs = st.tabs([
+        "🖼️ Залы музея",
+        "🎯 Квиз: Герои Ачинска",
+        "📸 Фотоальбом",
+        "🗺️ География Вахты Памяти",
+        "📖 О нас и отзывы"
+    ])
 
 with main_tabs[0]:
     show_museum()
@@ -897,7 +1037,7 @@ with main_tabs[4]:
                     "message": g_msg.strip(),
                     "date": datetime.now().strftime("%d.%m.%Y")
                 })
-                save_json(STATS_FILE, stats, "Новый отзыв в книге отзывов")
+                save_json(STATS_FILE, stats, "Новый отзыв в книге отзывов", push_github=True)
                 st.success("Спасибо! Ваша запись добавлена в Книгу отзывов музея.")
                 st.rerun()
             else:
@@ -914,11 +1054,14 @@ with main_tabs[4]:
                     real_idx = len(stats["guestbook"]) - 1 - idx_g
                     if st.button("🗑️ Удалить отзыв", key=f"del_gb_{real_idx}"):
                         stats["guestbook"].pop(real_idx)
-                        save_json(STATS_FILE, stats, "Удалён отзыв")
+                        save_json(STATS_FILE, stats, "Удалён отзыв", push_github=True)
                         st.rerun()
 
 if is_admin:
     with main_tabs[5]:
+        show_admin_stats()
+
+    with main_tabs[6]:
         st.subheader("🛡️ Эмблема виртуального музея")
         with st.container(border=True):
             logo_c1, logo_c2 = st.columns([1, 2.5])
