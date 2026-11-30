@@ -1,200 +1,204 @@
 import streamlit as st
+import os
+
+LOCATIONS = [
+    {
+        "id": "loc_1",
+        "code": "Точка 1 • Опушка рощи",
+        "x": 18,
+        "y": 28,
+        "icon": "🪖",
+        "title": "Оплывшая стрелковая ячейка на опушке",
+        "signal": "Глубокий гул чёрного металла на глубине 40 см",
+        "story": (
+            "Щуп упёрся в округлый металлический предмет. Аккуратно сняв дёрн совком и кисточкой, "
+            "поисковики извлекли **стальной шлем СШ-40** со следами осколочного пробития. "
+            "Рядом обнаружены фрагменты поясного ремня и пуговицы от шинели РККА."
+        ),
+        "images": ["museum_files/Каска.jpg"],
+        "clue_name": "Шлем СШ-40 со следами осколка",
+        "is_clue": True
+    },
+    {
+        "id": "loc_2",
+        "code": "Точка 2 • Лощина у ручья",
+        "x": 45,
+        "y": 65,
+        "icon": "🍲",
+        "title": "Засыпанный блиндаж в низине",
+        "signal": "Чёткий цветной отклик (алюминий и сталь)",
+        "story": (
+            "На дне полуразрушенного блиндажа найдены элементы солдатского быта: "
+            "**алюминиевый котелок** с пробоинами от осколков и **стальная эмалированная кружка**. "
+            "По характерной форме котелка (обр. 1936 г.) установлено, что здесь держали оборону бойцы 380-й стрелковой дивизии."
+        ),
+        "images": ["museum_files/Котелок.jpg", "museum_files/Кружка.jpg"],
+        "clue_name": "Котелок и эмалированная кружка РККА",
+        "is_clue": True
+    },
+    {
+        "id": "loc_3",
+        "code": "Точка 3 • Ход сообщения",
+        "x": 72,
+        "y": 32,
+        "icon": "🥄",
+        "title": "Старая траншея на рубеже атаки",
+        "signal": "Тонкий цветной сигнал у стенки окопа (глубина 20 см)",
+        "story": (
+            "При расчистке стенки траншеи обнаружены **солдатские ложки** — самый личный предмет бойца, "
+            "который носили в голенище сапога или вещмешке. На алюминиевой ручке при увеличении "
+            "просматриваются выцарапанные владельцем инициалы и дата **«1941 год»**!"
+        ),
+        "images": ["museum_files/Ложки.jpg"],
+        "clue_name": "Подписная солдатская ложка (1941 г.)",
+        "is_clue": True
+    },
+    {
+        "id": "loc_4",
+        "code": "Точка 4 • Болотистый край",
+        "x": 28,
+        "y": 78,
+        "icon": "💣",
+        "title": "Воронка у кромки болота",
+        "signal": "Резкий перегруз катушки металлоискателя",
+        "story": (
+            "⚠️ **Опасная находка!** В торфяном грунте обнаружен неразорвавшийся миномётный боеприпас времён войны. "
+            "По правилам техники безопасности раскоп остановлен, место огорожено сигнальной лентой, "
+            "координаты переданы группе разминирования МЧС."
+        ),
+        "images": [],
+        "clue_name": "Отметка ВОП для сапёров",
+        "is_clue": False
+    },
+    {
+        "id": "loc_5",
+        "code": "Точка 5 • Высота 142.0",
+        "x": 82,
+        "y": 72,
+        "icon": "🧭",
+        "title": "Наблюдательный пункт и стрелковый настрел",
+        "signal": "Множественные мелкие цветные сигналы на поверхности",
+        "story": (
+            "На гребне высоты собраны десятки стреляных латунных гильз от винтовки Мосина и пистолета-пулемёта ППШ. "
+            "Сверили сектор обстрела с архивной картой 1262-го стрелкового полка: направление атаки "
+            "вело прямо к **центральному рубежу (Точка 6)**!"
+        ),
+        "images": [],
+        "clue_name": "Схема сектора обстрела 1262-го СП",
+        "is_clue": True
+    },
+    {
+        "id": "loc_6",
+        "code": "Точка 6 • Рубеж атаки (Главный раскоп)",
+        "x": 54,
+        "y": 42,
+        "icon": "🎖️",
+        "title": "Место прорыва обороны — обнаружен смертный медальон!",
+        "signal": "Смешанный сигнал снаряжения и личных вещей на глубине 45 см",
+        "story": (
+            "🎉 **Главная находка экспедиции!** В ходе послойной расчистки кисточкой и совком в районе нагрудного кармана гимнастёрки "
+            "обнаружен **чёрный восьмигранный бакелитовый пенал смертного медальона образца 1941 года**! "
+            "Крышка была плотно закручена — внутри сохранился бумажный бланк-вкладыш с данными бойца."
+        ),
+        "images": ["museum_files/Медальон.jpg"],
+        "clue_name": "Смертный медальон (капсула) и вкладыш",
+        "is_clue": True
+    }
+]
 
 def render_simulator():
-    st.subheader("🔎 Интерактивный симулятор «Один день на Вахте Памяти»")
+    st.subheader("🗺️ Интерактивная карта разведки: д. Цемена (Вахта Памяти)")
     st.write(
-        "Пройдите реальный путь бойца поискового отряда имени Героя Советского Союза Ф.А. Колтыги: "
-        "от работы с фронтовыми картами в архиве до подъёма останков и расшифровки солдатского медальона."
+        "Исследуйте тактическую схему района боевых действий 380-й стрелковой дивизии в Новгородской области. "
+        "Нажимайте на точки на карте, обследуйте местность прибором, изучайте реальные фотографии находок из нашего архива и соберите все улики!"
     )
 
-    if "sim_step" not in st.session_state:
-        st.session_state["sim_step"] = 1
-    if "sim_points" not in st.session_state:
-        st.session_state["sim_points"] = 0
-    if "sim_checked_spots" not in st.session_state:
-        st.session_state["sim_checked_spots"] = []
-    if "sim_medallion_step" not in st.session_state:
-        st.session_state["sim_medallion_step"] = 0
-    if "sim_user_name" not in st.session_state:
-        st.session_state["sim_user_name"] = ""
+    if "map_selected_loc" not in st.session_state:
+        st.session_state["map_selected_loc"] = None
+    if "map_visited" not in st.session_state:
+        st.session_state["map_visited"] = set()
+    if "map_medallion_decoded" not in st.session_state:
+        st.session_state["map_medallion_decoded"] = False
 
-    step = st.session_state["sim_step"]
-    total_steps = 5
+    visited = st.session_state["map_visited"]
+    clues_found = [loc for loc in LOCATIONS if loc["id"] in visited and loc["is_clue"]]
 
-    col_prog1, col_prog2 = st.columns([3, 1])
-    with col_prog1:
-        st.progress(min(step / total_steps, 1.0))
-    with col_prog2:
-        st.markdown(f"**Этап {min(step, total_steps)} из {total_steps}** | ⭐ Опыт: **{st.session_state['sim_points']}**")
+    col_stat1, col_stat2, col_stat3 = st.columns([1.3, 1.3, 1])
+    with col_stat1:
+        st.metric("📍 Обследовано точек на карте", f"{len(visited)} из {len(LOCATIONS)}")
+    with col_stat2:
+        st.metric("🎒 Улик в полевом планшете", f"{len(clues_found)} из 5")
+    with col_stat3:
+        st.write("")
+        if st.button("🔄 Сбросить карту разведки", key="reset_map_sim", use_container_width=True):
+            st.session_state["map_selected_loc"] = None
+            st.session_state["map_visited"] = set()
+            st.session_state["map_medallion_decoded"] = False
+            st.rerun()
 
-    # --- ЭТАП 1: Архивная разведка ---
-    if step == 1:
-        with st.container(border=True):
-            st.markdown("### 📜 Этап 1. Архивная разведка перед экспедицией")
-            st.write(
-                "Поисковая работа никогда не начинается с лопаты — сначала отряд изучает журналы боевых действий, "
-                "немецкую аэрофотосъёмку и донесения о безвозвратных потерях в архиве ЦАМО."
-            )
-            st.info(
-                "📂 **Выписка из журнала боевых действий 380-й стрелковой дивизии (декабрь 1942 г.):**\n\n"
-                "«1262-й стрелковый полк в 06:30 перешёл в атаку с исходного рубежа у западной опушки рощи, "
-                "в 1,5 км северо-восточнее **д. Цемена**, преодолевая заболоченную лощину под сильным миномётным огнём противника...»"
-            )
-            st.markdown("**Куда направим поисковую группу для разведки местности?**")
+    # --- Визуальная тактическая карта-схема с маркерами ---
+    markers_html = ""
+    for loc in LOCATIONS:
+        is_vis = loc["id"] in visited
+        is_sel = st.session_state["map_selected_loc"] == loc["id"]
+        bg_color = "#2E7D32" if is_vis else "#8B1E24"
+        border_color = "#FFD54F" if is_sel else "#FFFFFF"
+        scale = "transform: translate(-50%, -50%) scale(1.15);" if is_sel else "transform: translate(-50%, -50%);"
+        check_mark = "✓ " if is_vis else ""
 
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                if st.button("🌲 В центр глубокого тылового болота (5 км от передовой)", use_container_width=True):
-                    st.warning("Там находились только тыловые склады — линии фронта и активных боёв там не было. Попробуйте свериться с донесением!")
-            with c2:
-                if st.button("🧭 К опушке рощи и лощине в 1,5 км северо-восточнее д. Цемена", use_container_width=True):
-                    st.session_state["sim_points"] += 20
-                    st.session_state["sim_step"] = 2
-                    st.rerun()
-            with c3:
-                if st.button("🏘️ На центральную площадь современного посёлка", use_container_width=True):
-                    st.warning("В населённом пункте земля многократно перекапывалась после войны. Искать нужно на старом рубеже атаки из донесения!")
+        markers_html += f"""
+        <div style="position: absolute; left: {loc['x']}%; top: {loc['y']}%; {scale}
+                    background: {bg_color}; color: #FFFFFF; border: 2px solid {border_color};
+                    border-radius: 20px; padding: 4px 10px; font-size: 12px; font-weight: bold;
+                    box-shadow: 0 3px 8px rgba(0,0,0,0.45); white-space: nowrap; z-index: 2;">
+            {check_mark}{loc['icon']} {loc['code'].split('•')[0].strip()}
+        </div>
+        """
 
-    # --- ЭТАП 2: Поиск на местности (Щуп и металлоискатель) ---
-    elif step == 2:
-        with st.container(border=True):
-            st.markdown("### 📡 Этап 2. Разведка на местности: металлоискатель и поисковый щуп")
-            st.write(
-                "Группа вышла на рубеж у д. Цемена. В лесу видны оплывшие воронки и стрелковые ячейки 1942 года. "
-                "Обследуйте 4 подозрительных участка с помощью металлоискателя и стального щупа:"
-            )
+    map_html = f"""
+    <div style="position: relative; width: 100%; height: 320px; border-radius: 12px; border: 2px solid #8C7A5B;
+                background:
+                    radial-gradient(circle at 20% 30%, rgba(76, 115, 64, 0.38) 0%, transparent 40%),
+                    radial-gradient(circle at 75% 35%, rgba(65, 102, 56, 0.35) 0%, transparent 45%),
+                    radial-gradient(circle at 30% 80%, rgba(58, 95, 110, 0.35) 0%, transparent 38%),
+                    linear-gradient(135deg, #D9CEB2 0%, #C7B893 50%, #B8A77E 100%);
+                overflow: hidden; margin-bottom: 10px; font-family: sans-serif;">
+        <svg width="100%" height="100%" style="position: absolute; top: 0; left: 0; opacity: 0.45;">
+            <defs>
+                <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+                    <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#5C4D3C" stroke-width="0.7"/>
+                </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#grid)" />
+            <path d="M 0 190 Q 250 160, 480 220 T 950 240" fill="none" stroke="#3B7A9E" stroke-width="6" opacity="0.65"/>
+            <path d="M 120 70 Q 320 120, 560 95 T 880 130" fill="none" stroke="#8B1E24" stroke-width="2.5" stroke-dasharray="8,6"/>
+            <ellipse cx="780" cy="225" rx="95" ry="45" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>
+            <ellipse cx="220" cy="95" rx="110" ry="50" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>
+        </svg>
+        <div style="position: absolute; top: 10px; left: 14px; background: rgba(44,11,14,0.85); color: #FDFBF7;
+                    padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
+            🗺️ КВАДРАТ ПОИСКА: ур. д. Цемена (Сектор 380-й СД)
+        </div>
+        <div style="position: absolute; bottom: 10px; right: 14px; background: rgba(255,253,249,0.88); color: #2B2118;
+                    padding: 4px 10px; border-radius: 6px; font-size: 11px; border: 1px solid #8C7A5B;">
+            🔴 Не проверено &nbsp;|&nbsp; 🟢 Обследовано &nbsp;|&nbsp; ┄ Линия обороны 1942 г.
+        </div>
+        {markers_html}
+    </div>
+    """
+    st.markdown(map_html, unsafe_allow_html=True)
 
-            spots = {
-                "spot1": ("Точка № 1: Край старой воронки", "🔊 Сигнал: резкий высокий писк на поверхности. Щуп упёрся в мелкий рваный металл — это **осколок миномётной мины**. Идём дальше."),
-                "spot2": ("Точка № 2: Бруствер стрелковой ячейки", "🔊 Сигнал: цветной отклик на глубине 15 см. Аккуратно вскрыли дёрн — найдены **стреляные латунные гильзы от винтовки Мосина (7,62×54R)**. Здесь вёл бой наш стрелок!"),
-                "spot3": ("Точка № 3: Заросшая стрелковая ячейка в низине", "🔊 Сигнал: глубокий объёмный гул чёрного металла на глубине 45 см! Щуп прошёл мягко и упёрся в округлый стальной предмет — **силуэт каски СШ-40**!"),
-                "spot4": ("Точка № 4: Поваленная сосна", "🔊 Сигнал: слабый железный отклик — **ржавая колючая проволока** от заграждений.")
-            }
+    # --- Кнопки выбора точек под картой (по 3 в ряд) ---
+    st.markdown("**Выберите точку на карте, чтобы выйти на место с прибором и щупом:**")
+    btn_row1 = st.columns(3)
+    btn_row2 = st.columns(3)
+    all_btn_cols = [btn_row1[0], btn_row1[1], btn_row1[2], btn_row2[0], btn_row2[1], btn_row2[2]]
 
-            col_s1, col_s2 = st.columns(2)
-            for idx, (s_key, (s_title, s_desc)) in enumerate(spots.items()):
-                target_col = col_s1 if idx % 2 == 0 else col_s2
-                with target_col:
-                    if st.button(f"🔍 Проверить: {s_title}", key=s_key, use_container_width=True):
-                        if s_key not in st.session_state["sim_checked_spots"]:
-                            st.session_state["sim_checked_spots"].append(s_key)
-                            st.session_state["sim_points"] += 5
-                    if s_key in st.session_state["sim_checked_spots"]:
-                        if s_key == "spot3":
-                            st.success(s_desc)
-                        else:
-                            st.info(s_desc)
-
-            if "spot3" in st.session_state["sim_checked_spots"]:
-                st.divider()
-                st.markdown("✅ **Место найдено!** В стрелковой ячейке № 3 на глубине 45 см обнаружен шлем СШ-40 и личные вещи бойца.")
-                if st.button("Перейти к подъёму и эксгумации ➡️", key="to_step_3"):
-                    st.session_state["sim_points"] += 15
-                    st.session_state["sim_step"] = 3
-                    st.rerun()
-
-    # --- ЭТАП 3: Эксгумация и фиксация ---
-    elif step == 3:
-        with st.container(border=True):
-            st.markdown("### 🖌️ Этап 3. Правила эксгумации и поиск медальона")
-            st.write(
-                "Мы сняли верхний слой дёрна и дошли до уровня залегания останков и снаряжения бойца. "
-                "Сейчас самый ответственный момент: в кармане гимнастёрки или брюк может находиться хрупкий **смертный медальон**."
-            )
-            st.markdown("**Какой инструмент и порядок действий выберет командир поисковой группы?**")
-
-            e1, e2 = st.columns(2)
-            with e1:
-                if st.button("⛏️ Быстро выкопать всё большой штыковой лопатой", use_container_width=True):
-                    st.error("❌ Ошибка! Штыковая лопата может расколоть бакелитовый пенал медальона, повредить останки и нарушить расположение вещей в раскопе.")
-            with e2:
-                if st.button("🖌️ Работать совком, ножом и кисточкой, фиксируя всё в протоколе", use_container_width=True):
-                    st.session_state["sim_points"] += 25
-                    st.session_state["sim_step"] = 4
-                    st.rerun()
-
-    # --- ЭТАП 4: Расшифровка солдатского медальона ---
-    elif step == 4:
-        with st.container(border=True):
-            st.markdown("### 🔬 Этап 4. Экспертиза: чтение смертного медальона")
-            st.success("🎉 В нагрудном кармане истлевшей гимнастёрки найден **чёрный восьмигранный бакелитовый пенал образца 1941 года**! Крышка закручена плотно — внутри сохранился бумажный вкладыш!")
-            st.write(
-                "В полевых условиях вкладыш нельзя сразу разворачивать на ветру и солнце — бумага рассыплется в пыль. "
-                "В лаборатории бумагу увлажняют, расправляют под стеклом и изучают под увеличительным стеклом и ультрафиолетовой лампой."
-            )
-
-            # Визуальная карточка архивного вкладыша
-            st.markdown("""
-            <div style="background-color: #EFE5CE; border: 2px dashed #7A6648; border-radius: 8px; padding: 16px; font-family: 'Courier New', monospace; color: #2B2118; margin: 12px 0;">
-                <div style="text-align: center; font-weight: bold; border-bottom: 1px solid #7A6648; padding-bottom: 6px; margin-bottom: 10px;">
-                    ВКЛАДЫШ К МЕДАЛЬОНУ ОБРАЗЦА 1941 г.
-                </div>
-                <div>1. Фамилия: <b>К О Н Д Р А Т Ь Е В</b></div>
-                <div>2. Имя и отчество: <b>И в а н &nbsp; С е м ё н о в и ч</b></div>
-                <div>3. Год рождения: <b>1 9 1 8</b> &nbsp;|&nbsp; Звание: <b>к р а с н о а р м е е ц</b></div>
-                <div>4. Уроженец: <b>К р а с н о я р с к и й &nbsp; к р а й, &nbsp; А ч и н с к и й &nbsp; р - н</b></div>
-                <div>5. Каким РВК призван: <b>А ч и н с к и м &nbsp; Р В К</b></div>
-                <div>6. Адрес семьи: <b>с. Б е л ы й &nbsp; Я р, &nbsp; К о н д р а т ь е в о й &nbsp; М а р и и</b></div>
-            </div>
-            """, unsafe_allow_html=True)
-
-            st.markdown("**Контрольный вопрос эксперта: откуда был призван этот боец согласно прочитанному вкладышу?**")
-            m1, m2, m3 = st.columns(3)
-            with m1:
-                if st.button("Новгородским РВК", use_container_width=True):
-                    st.warning("Внимательно посмотрите на 5-ю строчку вкладыша!")
-            with m2:
-                if st.button("Ачинским РВК (Красноярский край)", use_container_width=True):
-                    st.session_state["sim_points"] += 35
-                    st.session_state["sim_step"] = 5
-                    st.rerun()
-            with m3:
-                if st.button("Московским ГВК", use_container_width=True):
-                    st.warning("Посмотрите на 4-ю и 5-ю строчки бланка.")
-
-    # --- ЭТАП 5: Итог и сертификат поисковика ---
-    elif step == 5:
-        with st.container(border=True):
-            st.markdown("### 🎖️ Этап 5. Имя возвращено! Протокол эксгумации заполнен")
-            st.success(f"🏆 **Поздравляем! Вы успешно прошли все этапы поисковой работы и набрали {st.session_state['sim_points']} из 100 баллов опыта!**")
-            st.write(
-                "Благодаря вашей внимательности ещё один защитник Отечества перестал числиться «пропавшим без вести». "
-                "В реальных экспедициях поисковый отряд имени Героя Советского Союза Ф.А. Колтыги таким же образом "
-                "уже поднял **97 бойцов РККА** и обнаружил **17 солдатских медальонов**."
-            )
-            st.markdown("""
-            **Что происходит дальше в настоящей экспедиции:**
-            1. На каждого поднятого бойца составляется **Протокол эксгумации** с точными GPS-координатами и описью находок.
-            2. Останки с воинскими почестями торжественно захораниваются на воинском мемориале в Новгородской области.
-            3. Поисковики находят родных солдата в Ачинске и Красноярском крае и передают им копию вкладыша и личные вещи героя.
-            """)
-
-            st.divider()
-            user_fio = st.text_input("Введите ваше имя и фамилию (или класс), чтобы получить памятное свидетельство юного поисковика:", value=st.session_state["sim_user_name"])
-            if user_fio.strip():
-                st.session_state["sim_user_name"] = user_fio.strip()
-                st.markdown(f"""
-                <div style="background: linear-gradient(135deg, #FFFDF9 0%, #F4EBD9 100%); border: 3px double #8B1E24; border-radius: 12px; padding: 22px; text-align: center; margin-top: 12px;">
-                    <div style="color: #8B1E24; font-family: 'Georgia', serif; font-size: 1.35rem; font-weight: bold;">
-                        🎖️ СВИДЕТЕЛЬСТВО ЮНОГО ПОИСКОВИКА
-                    </div>
-                    <div style="color: #5C4D3C; font-size: 0.9rem; margin-top: 4px;">
-                        Виртуальный музей поискового отряда им. Героя Советского Союза Ф.А. Колтыги (МБОУ «СШ № 11», г. Ачинск)
-                    </div>
-                    <hr style="border-color: #C59B27; margin: 14px 0;">
-                    <div style="font-size: 1.05rem; color: #2B2118;">
-                        Настоящим подтверждается, что <b>{st.session_state['sim_user_name']}</b> успешно прошёл(а) полевой тренажёр<br>
-                        <i>«Один день на Вахте Памяти: от архивной разведки до расшифровки солдатского медальона»</i>
-                    </div>
-                    <div style="margin-top: 12px; font-weight: bold; color: #4A151B;">
-                        Результат: {st.session_state['sim_points']} баллов • «Война не окончена, пока не похоронен последний солдат»
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            st.write("")
-            if st.button("🔄 Пройти симулятор заново", key="restart_sim"):
-                st.session_state["sim_step"] = 1
-                st.session_state["sim_points"] = 0
-                st.session_state["sim_checked_spots"] = []
-                st.rerun()
+    for i, loc in enumerate(LOCATIONS):
+        with all_btn_cols[i]:
+            is_locked = (loc["id"] == "loc_6" and len(clues_found) < 3 and "loc_6" not in visited)
+            if is_locked:
+                st.button(f"🔒 {loc['code']}", key=f"btn_{loc['id']}", disabled=True, use_container_width=True, help="Сначала найдите минимум 3 улики в других точках карты!")
+            else:
+                prefix = "✅ " if loc["id"] in visited else f"{loc['icon']} "
+                if st.button(f"{prefix}{loc['code']}", key=f"btn_{loc['id']}", use_container_width=True):
