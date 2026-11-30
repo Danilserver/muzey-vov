@@ -242,6 +242,16 @@ def save_media_and_sync(uploaded_file, target_dir):
     github_push_file(file_path, file_path, f"Добавлен файл {os.path.basename(file_path)}")
     return file_path
 
+def save_custom_logo(uploaded_file):
+    logo_path = f"{MEDIA_DIR}/site_logo.png"
+    img = Image.open(uploaded_file)
+    if img.mode != "RGBA":
+        img = img.convert("RGBA")
+    img.thumbnail((512, 512))
+    img.save(logo_path, format="PNG", optimize=True)
+    github_push_file(logo_path, logo_path, "Обновлена эмблема музея")
+    return logo_path
+
 def load_json(file_path, default_val):
     if os.path.exists(file_path):
         with open(file_path, "r", encoding="utf-8") as f:
@@ -289,11 +299,11 @@ def format_museum_text(raw_text):
     return formatted
 
 def get_logo_html():
-    custom_logo = fix_path("logo.png", MEDIA_DIR)
+    custom_logo = fix_path(f"{MEDIA_DIR}/site_logo.png", MEDIA_DIR) or fix_path("logo.png", MEDIA_DIR)
     if custom_logo:
         with open(custom_logo, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("utf-8")
-        return f'<img src="data:image/png;base64,{b64}" alt="Эмблема отряда" style="width: 88px; height: 88px; border-radius: 50%; border: 2px solid #C59B27; box-shadow: 0 3px 10px rgba(0,0,0,0.35); flex-shrink: 0; object-fit: cover;">'
+        return f'<img src="data:image/png;base64,{b64}" alt="Эмблема отряда" style="width: 92px; height: 92px; border-radius: 50%; border: 2px solid #C59B27; box-shadow: 0 3px 10px rgba(0,0,0,0.35); flex-shrink: 0; object-fit: cover; background-color: #FFFDF9;">'
     return '<div style="width: 82px; height: 82px; border-radius: 50%; border: 2px solid #C59B27; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-size: 38px; flex-shrink: 0;">🎖️</div>'
 
 def find_hero_portrait(keyword, exhibits_list):
@@ -796,7 +806,7 @@ def show_photo_album():
                                     st.rerun()
 
 if is_admin:
-    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы", "➕ Добавить"])
+    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы", "➕ Управление сайтом"])
 else:
     main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы"])
 
@@ -909,7 +919,29 @@ with main_tabs[4]:
 
 if is_admin:
     with main_tabs[5]:
-        st.subheader("Добавление новой записи / экспоната в цифровой архив")
+        st.subheader("🛡️ Эмблема виртуального музея")
+        with st.container(border=True):
+            logo_c1, logo_c2 = st.columns([1, 2.5])
+            with logo_c1:
+                curr_logo = fix_path(f"{MEDIA_DIR}/site_logo.png", MEDIA_DIR) or fix_path("logo.png", MEDIA_DIR)
+                if curr_logo:
+                    st.image(curr_logo, caption="Текущая эмблема", width=130)
+                else:
+                    st.info("Сейчас стоит стандартный значок 🎖️")
+            with logo_c2:
+                st.write("Загрузите новую картинку (PNG или JPG) — она автоматически обрежется до аккуратного размера, сохранится на GitHub и появится в шапке сайта.")
+                new_logo_file = st.file_uploader("Выберите файл эмблемы (PNG, JPG)", type=["png", "jpg", "jpeg"], key="logo_uploader")
+                if st.button("🖼️ Обновить эмблему сайта", key="save_logo_btn"):
+                    if new_logo_file is not None:
+                        with st.spinner("Обновляем эмблему..."):
+                            save_custom_logo(new_logo_file)
+                        st.success("Эмблема успешно обновлена!")
+                        st.rerun()
+                    else:
+                        st.warning("Сначала выберите файл изображения!")
+
+        st.write("")
+        st.subheader("➕ Добавление новой записи / экспоната в цифровой архив")
         with st.form("add_exhibit_form", clear_on_submit=True):
             title = st.text_input("ФИО Героя или название экспоната *")
             category = st.selectbox("Выберите зал / раздел музея", CATEGORIES)
