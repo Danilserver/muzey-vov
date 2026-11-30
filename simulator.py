@@ -117,8 +117,6 @@ def render_simulator():
         st.session_state["map_selected_loc"] = None
     if "map_visited" not in st.session_state:
         st.session_state["map_visited"] = set()
-    if "map_medallion_decoded" not in st.session_state:
-        st.session_state["map_medallion_decoded"] = False
 
     visited = st.session_state["map_visited"]
     clues_found = [loc for loc in LOCATIONS if loc["id"] in visited and loc["is_clue"]]
@@ -133,10 +131,8 @@ def render_simulator():
         if st.button("🔄 Сбросить карту разведки", key="reset_map_sim", use_container_width=True):
             st.session_state["map_selected_loc"] = None
             st.session_state["map_visited"] = set()
-            st.session_state["map_medallion_decoded"] = False
             st.rerun()
 
-    # --- Визуальная тактическая карта-схема с маркерами ---
     markers_html = ""
     for loc in LOCATIONS:
         is_vis = loc["id"] in visited
@@ -145,50 +141,42 @@ def render_simulator():
         border_color = "#FFD54F" if is_sel else "#FFFFFF"
         scale = "transform: translate(-50%, -50%) scale(1.15);" if is_sel else "transform: translate(-50%, -50%);"
         check_mark = "✓ " if is_vis else ""
+        short_label = loc["code"].split("•")[0].strip()
 
-        markers_html += f"""
-        <div style="position: absolute; left: {loc['x']}%; top: {loc['y']}%; {scale}
-                    background: {bg_color}; color: #FFFFFF; border: 2px solid {border_color};
-                    border-radius: 20px; padding: 4px 10px; font-size: 12px; font-weight: bold;
-                    box-shadow: 0 3px 8px rgba(0,0,0,0.45); white-space: nowrap; z-index: 2;">
-            {check_mark}{loc['icon']} {loc['code'].split('•')[0].strip()}
-        </div>
-        """
+        markers_html += (
+            f'<div style="position: absolute; left: {loc["x"]}%; top: {loc["y"]}%; {scale} '
+            f'background: {bg_color}; color: #FFFFFF; border: 2px solid {border_color}; '
+            'border-radius: 20px; padding: 4px 10px; font-size: 12px; font-weight: bold; '
+            'box-shadow: 0 3px 8px rgba(0,0,0,0.45); white-space: nowrap; z-index: 2;">'
+            f'{check_mark}{loc["icon"]} {short_label}</div>'
+        )
 
-    map_html = f"""
-    <div style="position: relative; width: 100%; height: 320px; border-radius: 12px; border: 2px solid #8C7A5B;
-                background:
-                    radial-gradient(circle at 20% 30%, rgba(76, 115, 64, 0.38) 0%, transparent 40%),
-                    radial-gradient(circle at 75% 35%, rgba(65, 102, 56, 0.35) 0%, transparent 45%),
-                    radial-gradient(circle at 30% 80%, rgba(58, 95, 110, 0.35) 0%, transparent 38%),
-                    linear-gradient(135deg, #D9CEB2 0%, #C7B893 50%, #B8A77E 100%);
-                overflow: hidden; margin-bottom: 10px; font-family: sans-serif;">
-        <svg width="100%" height="100%" style="position: absolute; top: 0; left: 0; opacity: 0.45;">
-            <defs>
-                <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
-                    <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#5C4D3C" stroke-width="0.7"/>
-                </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#grid)" />
-            <path d="M 0 190 Q 250 160, 480 220 T 950 240" fill="none" stroke="#3B7A9E" stroke-width="6" opacity="0.65"/>
-            <path d="M 120 70 Q 320 120, 560 95 T 880 130" fill="none" stroke="#8B1E24" stroke-width="2.5" stroke-dasharray="8,6"/>
-            <ellipse cx="780" cy="225" rx="95" ry="45" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>
-            <ellipse cx="220" cy="95" rx="110" ry="50" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>
-        </svg>
-        <div style="position: absolute; top: 10px; left: 14px; background: rgba(44,11,14,0.85); color: #FDFBF7;
-                    padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-            🗺️ КВАДРАТ ПОИСКА: ур. д. Цемена (Сектор 380-й СД)
-        </div>
-        <div style="position: absolute; bottom: 10px; right: 14px; background: rgba(255,253,249,0.88); color: #2B2118;
-                    padding: 4px 10px; border-radius: 6px; font-size: 11px; border: 1px solid #8C7A5B;">
-            🔴 Не проверено &nbsp;|&nbsp; 🟢 Обследовано &nbsp;|&nbsp; ┄ Линия обороны 1942 г.
-        </div>
-        {markers_html}
-    </div>
-    """
+    map_html = (
+        '<div style="position: relative; width: 100%; height: 320px; border-radius: 12px; border: 2px solid #8C7A5B; '
+        'background: radial-gradient(circle at 20% 30%, rgba(76, 115, 64, 0.38) 0%, transparent 40%), '
+        'radial-gradient(circle at 75% 35%, rgba(65, 102, 56, 0.35) 0%, transparent 45%), '
+        'radial-gradient(circle at 30% 80%, rgba(58, 95, 110, 0.35) 0%, transparent 38%), '
+        'linear-gradient(135deg, #D9CEB2 0%, #C7B893 50%, #B8A77E 100%); '
+        'overflow: hidden; margin-bottom: 10px; font-family: sans-serif;">'
+        '<svg width="100%" height="100%" style="position: absolute; top: 0; left: 0; opacity: 0.45;">'
+        '<defs><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">'
+        '<path d="M 50 0 L 0 0 0 50" fill="none" stroke="#5C4D3C" stroke-width="0.7"/></pattern></defs>'
+        '<rect width="100%" height="100%" fill="url(#grid)" />'
+        '<path d="M 0 190 Q 250 160, 480 220 T 950 240" fill="none" stroke="#3B7A9E" stroke-width="6" opacity="0.65"/>'
+        '<path d="M 120 70 Q 320 120, 560 95 T 880 130" fill="none" stroke="#8B1E24" stroke-width="2.5" stroke-dasharray="8,6"/>'
+        '<ellipse cx="780" cy="225" rx="95" ry="45" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>'
+        '<ellipse cx="220" cy="95" rx="110" ry="50" fill="none" stroke="#6E5D41" stroke-width="1.2" stroke-dasharray="4,4"/>'
+        '</svg>'
+        '<div style="position: absolute; top: 10px; left: 14px; background: rgba(44,11,14,0.85); color: #FDFBF7; '
+        'padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">'
+        '🗺️ КВАДРАТ ПОИСКА: ур. д. Цемена (Сектор 380-й СД)</div>'
+        '<div style="position: absolute; bottom: 10px; right: 14px; background: rgba(255,253,249,0.88); color: #2B2118; '
+        'padding: 4px 10px; border-radius: 6px; font-size: 11px; border: 1px solid #8C7A5B;">'
+        '🔴 Не проверено &nbsp;|&nbsp; 🟢 Обследовано &nbsp;|&nbsp; ┄ Линия обороны 1942 г.</div>'
+        f'{markers_html}</div>'
+    )
     st.markdown(map_html, unsafe_allow_html=True)
 
-    # --- Кнопки выбора точек под картой (по 3 в ряд) ---
     st.markdown("**Выберите точку на карте, чтобы выйти на место с прибором и щупом:**")
     btn_row1 = st.columns(3)
     btn_row2 = st.columns(3)
@@ -198,7 +186,69 @@ def render_simulator():
         with all_btn_cols[i]:
             is_locked = (loc["id"] == "loc_6" and len(clues_found) < 3 and "loc_6" not in visited)
             if is_locked:
-                st.button(f"🔒 {loc['code']}", key=f"btn_{loc['id']}", disabled=True, use_container_width=True, help="Сначала найдите минимум 3 улики в других точках карты!")
+                st.button(
+                    f"🔒 {loc['code']}",
+                    key=f"btn_{loc['id']}",
+                    disabled=True,
+                    use_container_width=True,
+                    help="Сначала найдите минимум 3 улики в других точках карты!"
+                )
             else:
                 prefix = "✅ " if loc["id"] in visited else f"{loc['icon']} "
                 if st.button(f"{prefix}{loc['code']}", key=f"btn_{loc['id']}", use_container_width=True):
+                    st.session_state["map_selected_loc"] = loc["id"]
+                    st.session_state["map_visited"].add(loc["id"])
+                    st.rerun()
+
+    sel_id = st.session_state["map_selected_loc"]
+    if sel_id:
+        current_loc = next((x for x in LOCATIONS if x["id"] == sel_id), None)
+        if current_loc:
+            st.write("")
+            with st.container(border=True):
+                st.markdown(f"### {current_loc['icon']} {current_loc['code']} — {current_loc['title']}")
+                st.caption(f"📡 **Показания металлоискателя и щупа:** {current_loc['signal']}")
+                st.divider()
+
+                valid_imgs = [p for p in current_loc["images"] if os.path.exists(p)]
+                if valid_imgs:
+                    c_txt, c_img = st.columns([1.3, 1.2])
+                    with c_txt:
+                        st.markdown(current_loc["story"])
+                        if current_loc["is_clue"]:
+                            st.success(f"🎒 Находка добавлена в полевой планшет: **{current_loc['clue_name']}**")
+                    with c_img:
+                        for img_p in valid_imgs:
+                            st.image(img_p, caption="Фото реальной находки из архива отряда", use_container_width=True)
+                else:
+                    st.markdown(current_loc["story"])
+                    if current_loc["is_clue"]:
+                        st.info(f"🎒 Сведения занесены в планшет: **{current_loc['clue_name']}**")
+
+                if current_loc["id"] == "loc_6":
+                    st.divider()
+                    st.markdown("#### 🔬 Полевая экспертиза найденного вкладыша")
+                    st.write("Внутри бакелитового пенала развёрнут бланк образца 1941 года. Проверьте вкладыш с помощью УФ-подсветки, чтобы прочитать имя бойца:")
+                    if st.checkbox("🔦 Включить ультрафиолетовую лампу для проявления выцветших чернил"):
+                        st.markdown(
+                            '<div style="background-color: #1A1438; border: 2px solid #7B61FF; border-radius: 8px; padding: 14px; font-family: monospace; color: #70F3FF; margin: 8px 0;">'
+                            '<div><b>1. Фамилия:</b> К О Н Д Р А Т Ь Е В</div>'
+                            '<div><b>2. Имя, отчество:</b> И в а н &nbsp; С е м ё н о в и ч (1918 г.р.)</div>'
+                            '<div><b>3. Призван:</b> А ч и н с к и м &nbsp; Р В К, &nbsp; К р а с н о я р с к и й &nbsp; к р а й</div>'
+                            '<div><b>4. Адрес семьи:</b> с. Б е л ы й &nbsp; Я р, &nbsp; А ч и н с к и й &nbsp; р - н</div>'
+                            '</div>',
+                            unsafe_allow_html=True
+                        )
+                        st.success("🎖️ **Имя героя возвращено из небытия!** Именно так поисковики отряда им. Ф.А. Колтыги возвращают солдат домой.")
+
+    if visited:
+        st.write("")
+        with st.expander(f"🎒 Полевой планшет поисковика — собранные находки ({len(visited)} из {len(LOCATIONS)})", expanded=True):
+            cols_inv = st.columns(3)
+            for idx_v, loc in enumerate([l for l in LOCATIONS if l["id"] in visited]):
+                with cols_inv[idx_v % 3]:
+                    with st.container(border=True):
+                        st.markdown(f"**{loc['icon']} {loc['clue_name']}**")
+                        st.caption(loc["code"])
+                        if loc["images"] and os.path.exists(loc["images"][0]):
+                            st.image(loc["images"][0], use_container_width=True)
