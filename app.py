@@ -18,6 +18,8 @@ try:
 except ImportError:
     QUIZ_QUESTIONS = []
 
+from achinsk_sections import render_achinsk_map, render_immortal_regiment
+
 st.set_page_config(
     page_title="Виртуальный музей поискового отряда им. Ф.А. Колтыги",
     page_icon="🎖️",
@@ -37,10 +39,20 @@ ALBUM_DIR = "album_files"
 DATA_FILE = "exhibits.json"
 ALBUM_FILE = "album.json"
 STATS_FILE = "site_stats.json"
+MENU_FILE = "menu_config.json"
 CUSTOM_LOGO_PATH = "museum_files/site_logo.png"
 
 os.makedirs(MEDIA_DIR, exist_ok=True)
 os.makedirs(ALBUM_DIR, exist_ok=True)
+
+DEFAULT_MENU_ITEMS = [
+    {"id": "museum", "label": "🖼️ Залы музея", "visible": True, "custom": False, "content": ""},
+    {"id": "regiment", "label": "🎖️ Бессмертный полк школы № 11", "visible": True, "custom": False, "content": ""},
+    {"id": "achinsk_map", "label": "🗺️ Ачинск в годы войны (улицы и школы)", "visible": True, "custom": False, "content": ""},
+    {"id": "quiz", "label": "🎯 Квиз: Герои Ачинска", "visible": True, "custom": False, "content": ""},
+    {"id": "album", "label": "📸 Фотоальбом отряда", "visible": True, "custom": False, "content": ""},
+    {"id": "about", "label": "📖 О нас и книга отзывов", "visible": True, "custom": False, "content": ""}
+]
 
 st.markdown("""
 <style>
@@ -138,10 +150,13 @@ st.markdown("""
         color: #2B241E !important;
         max-width: 72ch;
     }
-    button[data-baseweb="tab"] {
-        padding: 8px 14px !important;
-        font-size: 0.95rem !important;
-        font-weight: 500 !important;
+    .nav-bar-box {
+        background-color: #EFE8D8;
+        border: 1px solid #D8CBB3;
+        border-left: 5px solid #8B1E24;
+        border-radius: 10px;
+        padding: 10px 14px 4px 14px;
+        margin-bottom: 16px;
     }
     .stButton > button {
         background-color: #7A1C21;
@@ -260,7 +275,7 @@ def load_json(file_path, default_val):
 def save_json(file_path, data, sync_msg="Обновление данных музея"):
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
-    github_push_file(file_path, file_path, sync_msg)
+    return github_push_file(file_path, file_path, sync_msg)
 
 def fix_path(path, fallback_dir=MEDIA_DIR):
     if not path:
@@ -375,6 +390,7 @@ if "visit_counted" not in st.session_state:
 
 exhibits = load_json(DATA_FILE, [])
 album_photos = load_json(ALBUM_FILE, [])
+menu_items = load_json(MENU_FILE, DEFAULT_MENU_ITEMS)
 
 with st.sidebar:
     st.markdown("### 🕯️ Акция «Свеча памяти»")
@@ -876,6 +892,170 @@ def show_photo_album():
                                     save_json(ALBUM_FILE, album_photos, "Удалено фото из альбома")
                                     st.rerun()
 
+def show_about_and_guestbook():
+    with st.container(border=True):
+        st.subheader("🔎 О поисковом отряде имени Героя Советского Союза Ф.А. Колтыги")
+        st.write(
+            "Ачинский поисковый отряд имени Героя Советского Союза Фёдора Андреевича Колтыги создан в феврале 2023 года "
+            "и действует на базе МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги» города Ачинска. "
+            "Это единственное поисковое объединение Ачинского округа, которое ведёт работу по увековечению памяти погибших защитников Отечества."
+        )
+        st.write(
+            "В рамках Всероссийской акции «Вахта Памяти» бойцы отряда регулярно выезжают в полевые экспедиции на места кровопролитных боёв "
+            "Великой Отечественной войны в Новгородскую область (Демянский муниципальный округ, район деревни Цемена). За время экспедиций поисковиками подняты и с воинскими почестями перезахоронены "
+            "останки 97 солдат и офицеров Красной Армии, а также обнаружены 17 солдатских медальонов, позволяющих вернуть имена павшим героям."
+        )
+        st.caption("«Война не окончена, пока не похоронен последний солдат»")
+
+    st.subheader("✍️ Книга отзывов и благодарностей")
+    with st.form("guestbook_form", clear_on_submit=True):
+        g_name = st.text_input("Ваше имя (например: Ученик 7 класса / Житель г. Ачинска)")
+        g_msg = st.text_area("Ваш отзыв или слова памяти")
+        if st.form_submit_button("Оставить запись в книге отзывов"):
+            if g_name.strip() and g_msg.strip():
+                stats["guestbook"].append({
+                    "name": g_name.strip(),
+                    "message": g_msg.strip(),
+                    "date": datetime.now().strftime("%d.%m.%Y")
+                })
+                save_json(STATS_FILE, stats, "Новый отзыв в книге отзывов")
+                st.success("Спасибо! Ваша запись добавлена в Книгу отзывов музея.")
+                st.rerun()
+            else:
+                st.warning("Пожалуйста, заполните имя и текст сообщения.")
+
+    if not stats["guestbook"]:
+        st.info("В Книге отзывов пока нет записей. Станьте первым!")
+    else:
+        for idx_g, entry in enumerate(reversed(stats["guestbook"])):
+            with st.container(border=True):
+                st.markdown(f"**{entry['name']}** • *{entry['date']}*")
+                st.write(entry["message"])
+                if is_admin:
+                    real_idx = len(stats["guestbook"]) - 1 - idx_g
+                    if st.button("🗑️ Удалить отзыв", key=f"del_gb_{real_idx}"):
+                        stats["guestbook"].pop(real_idx)
+                        save_json(STATS_FILE, stats, "Удалён отзыв")
+                        st.rerun()
+
+def show_admin_panel():
+    st.subheader("⚙️ Управление сайтом, меню и архивом")
+
+    with st.expander("🧭 Настройка пунктов меню сайта (переименовать, скрыть, добавить свой раздел)", expanded=True):
+        st.caption("Здесь вы можете изменить названия разделов, временно скрыть любой пункт от посетителей или создать новую страницу с текстом.")
+        updated_menu = []
+        for idx_m, m_item in enumerate(menu_items):
+            with st.container(border=True):
+                mc1, mc2, mc3 = st.columns([2.5, 1, 0.8])
+                with mc1:
+                    new_lbl = st.text_input("Название пункта меню", value=m_item["label"], key=f"m_lbl_{idx_m}")
+                with mc2:
+                    st.write("")
+                    st.write("")
+                    is_vis = st.checkbox("Показывать", value=m_item.get("visible", True), key=f"m_vis_{idx_m}")
+                with mc3:
+                    st.write("")
+                    st.write("")
+                    del_custom = False
+                    if m_item.get("custom", False):
+                        if st.button("🗑️", key=f"m_del_{idx_m}", help="Удалить созданный раздел"):
+                            del_custom = True
+
+                new_custom_content = m_item.get("content", "")
+                if m_item.get("custom", False) and not del_custom:
+                    new_custom_content = st.text_area("Текст страницы раздела", value=new_custom_content, key=f"m_cnt_{idx_m}", height=120)
+
+                if not del_custom:
+                    updated_menu.append({
+                        "id": m_item["id"],
+                        "label": new_lbl.strip() if new_lbl.strip() else m_item["label"],
+                        "visible": is_vis,
+                        "custom": m_item.get("custom", False),
+                        "content": new_custom_content
+                    })
+
+        if st.button("💾 Сохранить настройки меню", key="save_menu_btn"):
+            save_json(MENU_FILE, updated_menu, "Обновлена структура меню музея")
+            st.success("Меню сайта обновлено!")
+            st.rerun()
+
+        st.divider()
+        st.markdown("**➕ Добавить новый пользовательский раздел в меню:**")
+        with st.form("add_custom_menu_form", clear_on_submit=True):
+            cm_title = st.text_input("Название нового раздела (например: 📜 История школы № 11)")
+            cm_text = st.text_area("Содержимое страницы (текст, ссылки, информация)")
+            if st.form_submit_button("Добавить раздел в меню"):
+                if not cm_title.strip() or not cm_text.strip():
+                    st.error("Заполните название и текст нового раздела!")
+                else:
+                    menu_items.append({
+                        "id": f"custom_{uuid.uuid4().hex[:6]}",
+                        "label": cm_title.strip(),
+                        "visible": True,
+                        "custom": True,
+                        "content": cm_text.strip()
+                    })
+                    save_json(MENU_FILE, menu_items, f"Добавлен раздел: {cm_title.strip()}")
+                    st.success("Новый раздел добавлен в меню!")
+                    st.rerun()
+
+    with st.expander("🛡️ Эмблема виртуального музея"):
+        st.write("Загрузите логотип или эмблему поискового отряда (PNG или JPG) — она сразу обновится в шапке сайта и сохранится в архиве.")
+        with st.form("logo_upload_form", clear_on_submit=True):
+            new_logo_file = st.file_uploader("Выберите файл новой эмблемы", type=["png", "jpg", "jpeg"])
+            if st.form_submit_button("🖼️ Установить новую эмблему"):
+                if new_logo_file is None:
+                    st.error("Сначала выберите картинку с эмблемой!")
+                else:
+                    with st.spinner("Обновляем эмблему в шапке музея..."):
+                        save_custom_logo(new_logo_file)
+                    st.success("Новая эмблема успешно установлена!")
+                    st.rerun()
+
+    with st.expander("➕ Добавление новой записи / экспоната в цифровой архив", expanded=False):
+        with st.form("add_exhibit_form", clear_on_submit=True):
+            title = st.text_input("ФИО Героя или название экспоната *")
+            category = st.selectbox("Выберите зал / раздел музея", CATEGORIES)
+            description = st.text_area("Основное описание (подвиг, награды / историческая справка) *")
+            full_story = st.text_area("Подробная биография / расширенная история (откроется при нажатии)")
+            
+            img_file = st.file_uploader("Главное фото / портрет (JPG, PNG)", type=["jpg", "jpeg", "png"])
+            extra_files = st.file_uploader("Дополнительные фото и документы (можно выбрать несколько)", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
+            model_file = st.file_uploader("3D-модель оцифрованного экспоната (формат .glb)", type=["glb"])
+            vid_file = st.file_uploader("Видеохроника или видеорассказ (MP4)", type=["mp4", "mov"])
+            aud_file = st.file_uploader("Аудиогид (запись голоса, MP3, WAV)", type=["mp3", "wav"])
+            
+            submitted = st.form_submit_button("Сохранить в архив музея")
+            
+            if submitted:
+                if not title or not description:
+                    st.error("Заполните название и основное описание!")
+                else:
+                    with st.spinner("Сжимаем фото и сохраняем карточку в архив..."):
+                        new_item = {
+                            "title": title,
+                            "category": category,
+                            "description": description,
+                            "full_story": full_story,
+                            "image": None,
+                            "extra_images": [],
+                            "model_3d": None,
+                            "video": None,
+                            "audio": None
+                        }
+                        for file_obj, key in [(img_file, "image"), (model_file, "model_3d"), (vid_file, "video"), (aud_file, "audio")]:
+                            if file_obj is not None:
+                                new_item[key] = save_media_and_sync(file_obj, MEDIA_DIR)
+                        
+                        if extra_files:
+                            for ex_f in extra_files:
+                                ex_path = save_media_and_sync(ex_f, MEDIA_DIR)
+                                new_item["extra_images"].append(ex_path)
+                        
+                        exhibits.append(new_item)
+                        save_json(DATA_FILE, exhibits, f"Добавлена карточка: {title}")
+                    st.success(f"Запись «{title}» добавлена в раздел «{category}»!")
+
 def show_admin_stats():
     st.subheader("📊 Статистика посещаемости и работы виртуального музея")
     st.caption("Раздел доступен только администратору сайта.")
@@ -955,178 +1135,58 @@ def show_admin_stats():
         if save_json(STATS_FILE, stats, "Ручная синхронизация статистики"):
             st.success("Статистика сохранена в репозиторий GitHub!")
 
+# --- Удобное выпадающее меню навигации ---
+visible_menu = [m for m in menu_items if m.get("visible", True) or is_admin]
+if not visible_menu:
+    visible_menu = [DEFAULT_MENU_ITEMS[0]]
+
+nav_options = []
+nav_map = {}
+
+for m in visible_menu:
+    suffix = " (скрыт для гостей)" if (is_admin and not m.get("visible", True)) else ""
+    display_label = f"{m['label']}{suffix}"
+    nav_options.append(display_label)
+    nav_map[display_label] = m
+
 if is_admin:
-    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы", "➕ Управление сайтом", "📊 Статистика"])
+    admin_manage_lbl = "⚙️ Управление сайтом и меню"
+    admin_stats_lbl = "📊 Статистика посещений"
+    nav_options.extend([admin_manage_lbl, admin_stats_lbl])
+    nav_map[admin_manage_lbl] = {"id": "admin_manage"}
+    nav_map[admin_stats_lbl] = {"id": "admin_stats"}
+
+if st.session_state["selected_exhibit_idx"] is not None:
+    selected_nav = nav_options[0]
 else:
-    main_tabs = st.tabs(["🖼️ Залы музея", "🎯 Квиз: Герои Ачинска", "📸 Фотоальбом", "🗺️ География Вахты Памяти", "📖 О нас и отзывы"])
+    st.markdown('<div class="nav-bar-box">', unsafe_allow_html=True)
+    selected_nav = st.selectbox(
+        "🧭 Навигация по разделам виртуального музея (нажмите, чтобы выбрать раздел):",
+        nav_options,
+        key="main_nav_select"
+    )
+    st.markdown('</div>', unsafe_allow_html=True)
 
-with main_tabs[0]:
+active_section = nav_map[selected_nav]
+sec_id = active_section["id"]
+
+if sec_id == "museum":
     show_museum()
-
-with main_tabs[1]:
+elif sec_id == "regiment":
+    render_immortal_regiment(is_admin, load_json, save_json, save_media_and_sync, fix_path)
+elif sec_id == "achinsk_map":
+    render_achinsk_map(is_admin, load_json, save_json, fix_path)
+elif sec_id == "quiz":
     show_quiz()
-
-with main_tabs[2]:
+elif sec_id == "album":
     show_photo_album()
-
-with main_tabs[3]:
-    st.subheader("🗺️ География поисковых экспедиций отряда")
-    st.write("Бойцы Ачинского поискового отряда имени Героя Советского Союза Ф.А. Колтыги регулярно выезжают из Красноярского края в Новгородскую область для участия во Всероссийской акции «Вахта Памяти».")
-    
-    map_data = pd.DataFrame({
-        "place": [
-            "г. Ачинск (База отряда, МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги»)",
-            "д. Цемена, Демянский муниципальный округ, Новгородская область (Район полевых поисковых работ)"
-        ],
-        "lat": [56.2694, 57.6820],
-        "lon": [90.4993, 32.0604]
-    })
-    st.map(map_data, zoom=3)
-    
-    col_m1, col_m2 = st.columns(2)
-    with col_m1:
-        with st.container(border=True):
-            st.markdown("**📍 г. Ачинск (Красноярский край)**")
-            st.write("Место формирования и базирования отряда на базе МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги». В годы войны в Ачинске формировались сибирские стрелковые дивизии (в том числе 91-я и 380-я стрелковые дивизии), воевавшие на Северо-Западном и других фронтах.")
-    with col_m2:
-        with st.container(border=True):
-            st.markdown("**📍 д. Цемена, Демянский муниципальный округ (Новгородская область)**")
-            st.write("Район проведения полевых поисковых экспедиций отряда в рамках Всероссийской акции «Вахта Памяти». Место ожесточённых боёв Северо-Западного фронта (Демянский плацдарм, 1941–1943 гг.).")
-
-    st.write("")
-    st.subheader("📜 Историческая справка: Бои в районе д. Цемена и Демянский плацдарм (1941–1943)")
-    
+elif sec_id == "about":
+    show_about_and_guestbook()
+elif sec_id == "admin_manage" and is_admin:
+    show_admin_panel()
+elif sec_id == "admin_stats" and is_admin:
+    show_admin_stats()
+elif active_section.get("custom", False):
     with st.container(border=True):
-        st.markdown("#### 1. Оперативная обстановка: «Демянский котёл» и Рамушевский коридор")
-        st.write(
-            "В сентябре 1941 года немецко-фашистские войска 16-й армии группы армий «Север» оккупировали Демянский район, создав здесь мощный укреплённый плацдарм для наступления на Валдай и Бологое. "
-            "В январе — феврале 1942 года войска **Северо-Западного фронта** (командующий генерал-лейтенант П. А. Курочкин) провели Демянскую наступательную операцию, взяв в окружение около 100 тысяч солдат и офицеров противника (6 дивизий, включая моторизованную дивизию СС «Мёртвая голова»)."
-        )
-        st.write(
-            "Весной 1942 года противнику удалось пробить узкий **Рамушевский коридор**, по которому снабжался плацдарм. Ожесточённые позиционные и наступательные бои в лесисто-болотистой местности вокруг Демянска, деревни Цемена и реки Ловать продолжались вплоть до конца февраля 1943 года, когда в ходе новой наступательной операции под руководством маршала **С. К. Тимошенко** Демянский плацдарм был полностью ликвидирован."
-        )
-
-    with st.container(border=True):
-        st.markdown("#### 2. Какие советские соединения и сибирские полки сражались у деревни Цемена")
-        st.write(
-            "Осенью 1942 — зимой 1943 года непосредственно на рубеже в районе **деревни Цемена** вели кровопролитные наступательные и оборонительные бои части **11-й, 27-й, 34-й и 53-й армий Северо-Западного фронта**, среди которых особое место занимают сибирские и алтайские формирования:"
-        )
-        st.markdown("""
-* **380-я стрелковая дивизия** (1260-й, 1262-й и 1264-й стрелковые полки) — осенью 1942 года дивизия заняла рубеж обороны в районе деревни Цемена, а в декабре 1942 — феврале 1943 года перешла отсюда в наступление, участвуя в разгроме демянской группировки противника. Именно бойцов 380-й стрелковой дивизии чаще всего поднимают поисковики в окрестностях Цемены.
-* **384-я стрелковая дивизия** — сформированная в Сибири (Ишим), вела тяжёлые бои на подступах к Демянску и у Рамушевского коридора.
-* **171-я, 182-я и 200-я стрелковые дивизии**, а также **отдельные лыжные бригады и танковые полки** Северо-Западного фронта, штурмовавшие укреплённые узлы обороны врага среди болот и лесов.
-        """)
-        st.info(
-            "💡 **Связь с Красноярским краем и Ачинском:** В боях на Северо-Западном фронте сражались тысячи сибиряков, призванных из Красноярского края и Ачинского района. "
-            "За время боёв на Демянской земле погибло более 148 тысяч советских воинов. Возвращение их имён из небытия — главная задача поискового отряда имени Героя Советского Союза Ф. А. Колтыги."
-        )
-
-with main_tabs[4]:
-    with st.container(border=True):
-        st.subheader("🔎 О поисковом отряде имени Героя Советского Союза Ф.А. Колтыги")
-        st.write(
-            "Ачинский поисковый отряд имени Героя Советского Союза Фёдора Андреевича Колтыги создан в феврале 2023 года "
-            "и действует на базе МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги» города Ачинска. "
-            "Это единственное поисковое объединение Ачинского округа, которое ведёт работу по увековечению памяти погибших защитников Отечества."
-        )
-        st.write(
-            "В рамках Всероссийской акции «Вахта Памяти» бойцы отряда регулярно выезжают в полевые экспедиции на места кровопролитных боёв "
-            "Великой Отечественной войны в Новгородскую область (Демянский муниципальный округ, район деревни Цемена). За время экспедиций поисковиками подняты и с воинскими почестями перезахоронены "
-            "останки 97 солдат и офицеров Красной Армии, а также обнаружены 17 солдатских медальонов, позволяющих вернуть имена павшим героям."
-        )
-        st.caption("«Война не окончена, пока не похоронен последний солдат»")
-
-    st.subheader("✍️ Книга отзывов и благодарностей")
-    with st.form("guestbook_form", clear_on_submit=True):
-        g_name = st.text_input("Ваше имя (например: Ученик 7 класса / Житель г. Ачинска)")
-        g_msg = st.text_area("Ваш отзыв или слова памяти")
-        if st.form_submit_button("Оставить запись в книге отзывов"):
-            if g_name.strip() and g_msg.strip():
-                stats["guestbook"].append({
-                    "name": g_name.strip(),
-                    "message": g_msg.strip(),
-                    "date": datetime.now().strftime("%d.%m.%Y")
-                })
-                save_json(STATS_FILE, stats, "Новый отзыв в книге отзывов")
-                st.success("Спасибо! Ваша запись добавлена в Книгу отзывов музея.")
-                st.rerun()
-            else:
-                st.warning("Пожалуйста, заполните имя и текст сообщения.")
-
-    if not stats["guestbook"]:
-        st.info("В Книге отзывов пока нет записей. Станьте первым!")
-    else:
-        for idx_g, entry in enumerate(reversed(stats["guestbook"])):
-            with st.container(border=True):
-                st.markdown(f"**{entry['name']}** • *{entry['date']}*")
-                st.write(entry["message"])
-                if is_admin:
-                    real_idx = len(stats["guestbook"]) - 1 - idx_g
-                    if st.button("🗑️ Удалить отзыв", key=f"del_gb_{real_idx}"):
-                        stats["guestbook"].pop(real_idx)
-                        save_json(STATS_FILE, stats, "Удалён отзыв")
-                        st.rerun()
-
-if is_admin:
-    with main_tabs[5]:
-        with st.container(border=True):
-            st.subheader("🛡️ Эмблема виртуального музея")
-            st.write("Загрузите логотип или эмблему поискового отряда (PNG или JPG) — она сразу обновится в шапке сайта и сохранится в архиве.")
-            with st.form("logo_upload_form", clear_on_submit=True):
-                new_logo_file = st.file_uploader("Выберите файл новой эмблемы", type=["png", "jpg", "jpeg"])
-                if st.form_submit_button("🖼️ Установить новую эмблему"):
-                    if new_logo_file is None:
-                        st.error("Сначала выберите картинку с эмблемой!")
-                    else:
-                        with st.spinner("Обновляем эмблему в шапке музея..."):
-                            save_custom_logo(new_logo_file)
-                        st.success("Новая эмблема успешно установлена!")
-                        st.rerun()
-
-        st.write("")
-        st.subheader("➕ Добавление новой записи / экспоната в цифровой архив")
-        with st.form("add_exhibit_form", clear_on_submit=True):
-            title = st.text_input("ФИО Героя или название экспоната *")
-            category = st.selectbox("Выберите зал / раздел музея", CATEGORIES)
-            description = st.text_area("Основное описание (подвиг, награды / историческая справка) *")
-            full_story = st.text_area("Подробная биография / расширенная история (откроется при нажатии)")
-            
-            img_file = st.file_uploader("Главное фото / портрет (JPG, PNG)", type=["jpg", "jpeg", "png"])
-            extra_files = st.file_uploader("Дополнительные фото и документы (можно выбрать несколько)", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
-            model_file = st.file_uploader("3D-модель оцифрованного экспоната (формат .glb)", type=["glb"])
-            vid_file = st.file_uploader("Видеохроника или видеорассказ (MP4)", type=["mp4", "mov"])
-            aud_file = st.file_uploader("Аудиогид (запись голоса, MP3, WAV)", type=["mp3", "wav"])
-            
-            submitted = st.form_submit_button("Сохранить в архив музея")
-            
-            if submitted:
-                if not title or not description:
-                    st.error("Заполните название и основное описание!")
-                else:
-                    with st.spinner("Сжимаем фото и сохраняем карточку в архив..."):
-                        new_item = {
-                            "title": title,
-                            "category": category,
-                            "description": description,
-                            "full_story": full_story,
-                            "image": None,
-                            "extra_images": [],
-                            "model_3d": None,
-                            "video": None,
-                            "audio": None
-                        }
-                        for file_obj, key in [(img_file, "image"), (model_file, "model_3d"), (vid_file, "video"), (aud_file, "audio")]:
-                            if file_obj is not None:
-                                new_item[key] = save_media_and_sync(file_obj, MEDIA_DIR)
-                        
-                        if extra_files:
-                            for ex_f in extra_files:
-                                ex_path = save_media_and_sync(ex_f, MEDIA_DIR)
-                                new_item["extra_images"].append(ex_path)
-                        
-                        exhibits.append(new_item)
-                        save_json(DATA_FILE, exhibits, f"Добавлена карточка: {title}")
-                    st.success(f"Запись «{title}» добавлена в раздел «{category}»!")
-
-    with main_tabs[6]:
-        show_admin_stats()
+        st.subheader(active_section["label"])
+        st.markdown(active_section.get("content", ""))
