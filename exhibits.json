@@ -223,16 +223,5 @@
         "model_3d": null,
         "video": null,
         "audio": null
-    },
-    {
-        "title": "Медальон ",
-        "category": "Герои Советского Союза г. Ачинск",
-        "description": "-",
-        "full_story": "-",
-        "image": null,
-        "extra_images": [],
-        "model_3d": "museum_files/20261130_043117_fa0601.glb",
-        "video": null,
-        "audio": null
     }
 ]
