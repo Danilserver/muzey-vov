@@ -18,7 +18,7 @@ try:
 except ImportError:
     QUIZ_QUESTIONS = []
 
-from achinsk_sections import render_achinsk_map, render_immortal_regiment
+from achinsk_sections import render_immortal_regiment
 
 st.set_page_config(
     page_title="Виртуальный музей поискового отряда им. Ф.А. Колтыги",
@@ -48,10 +48,9 @@ os.makedirs(ALBUM_DIR, exist_ok=True)
 DEFAULT_MENU_ITEMS = [
     {"id": "museum", "label": "🖼️ Залы музея", "visible": True, "custom": False, "content": ""},
     {"id": "regiment", "label": "🎖️ Бессмертный полк школы № 11", "visible": True, "custom": False, "content": ""},
-    {"id": "achinsk_map", "label": "🗺️ Ачинск в годы войны (улицы и школы)", "visible": True, "custom": False, "content": ""},
     {"id": "quiz", "label": "🎯 Квиз: Герои Ачинска", "visible": True, "custom": False, "content": ""},
-    {"id": "album", "label": "📸 Фотоальбом отряда", "visible": True, "custom": False, "content": ""},
-    {"id": "about", "label": "📖 О нас и книга отзывов", "visible": True, "custom": False, "content": ""}
+    {"id": "album", "label": "📸 Фотоальбом", "visible": True, "custom": False, "content": ""},
+    {"id": "about", "label": "📖 О нас и отзывы", "visible": True, "custom": False, "content": ""}
 ]
 
 st.markdown("""
@@ -74,7 +73,7 @@ st.markdown("""
     }
     .block-container {
         max-width: 1040px !important;
-        padding-top: 1.5rem !important;
+        padding-top: 1.4rem !important;
         padding-bottom: 3rem !important;
         padding-left: 1.5rem !important;
         padding-right: 1.5rem !important;
@@ -150,13 +149,19 @@ st.markdown("""
         color: #2B241E !important;
         max-width: 72ch;
     }
-    .nav-bar-box {
-        background-color: #EFE8D8;
-        border: 1px solid #D8CBB3;
-        border-left: 5px solid #8B1E24;
-        border-radius: 10px;
-        padding: 10px 14px 4px 14px;
-        margin-bottom: 16px;
+    /* Улучшенные кнопки-пилюли горизонтального меню (st.pills) */
+    div[data-testid="stPills"] {
+        background-color: #F2ECE1;
+        border: 1px solid #DFD3BC;
+        border-radius: 12px;
+        padding: 8px 10px;
+        margin-bottom: 14px;
+    }
+    div[data-testid="stPills"] button {
+        border-radius: 8px !important;
+        font-weight: 500 !important;
+        font-size: 0.94rem !important;
+        padding: 6px 14px !important;
     }
     .stButton > button {
         background-color: #7A1C21;
@@ -390,7 +395,10 @@ if "visit_counted" not in st.session_state:
 
 exhibits = load_json(DATA_FILE, [])
 album_photos = load_json(ALBUM_FILE, [])
-menu_items = load_json(MENU_FILE, DEFAULT_MENU_ITEMS)
+raw_menu_items = load_json(MENU_FILE, DEFAULT_MENU_ITEMS)
+menu_items = [m for m in raw_menu_items if m.get("id") != "achinsk_map"]
+if not menu_items:
+    menu_items = DEFAULT_MENU_ITEMS
 
 with st.sidebar:
     st.markdown("### 🕯️ Акция «Свеча памяти»")
@@ -1135,7 +1143,7 @@ def show_admin_stats():
         if save_json(STATS_FILE, stats, "Ручная синхронизация статистики"):
             st.success("Статистика сохранена в репозиторий GitHub!")
 
-# --- Удобное выпадающее меню навигации ---
+# --- Удобная горизонтальная навигация кнопками-пилюлями ---
 visible_menu = [m for m in menu_items if m.get("visible", True) or is_admin]
 if not visible_menu:
     visible_menu = [DEFAULT_MENU_ITEMS[0]]
@@ -1144,14 +1152,14 @@ nav_options = []
 nav_map = {}
 
 for m in visible_menu:
-    suffix = " (скрыт для гостей)" if (is_admin and not m.get("visible", True)) else ""
+    suffix = " (скрыт)" if (is_admin and not m.get("visible", True)) else ""
     display_label = f"{m['label']}{suffix}"
     nav_options.append(display_label)
     nav_map[display_label] = m
 
 if is_admin:
-    admin_manage_lbl = "⚙️ Управление сайтом и меню"
-    admin_stats_lbl = "📊 Статистика посещений"
+    admin_manage_lbl = "⚙️ Управление"
+    admin_stats_lbl = "📊 Статистика"
     nav_options.extend([admin_manage_lbl, admin_stats_lbl])
     nav_map[admin_manage_lbl] = {"id": "admin_manage"}
     nav_map[admin_stats_lbl] = {"id": "admin_stats"}
@@ -1159,13 +1167,15 @@ if is_admin:
 if st.session_state["selected_exhibit_idx"] is not None:
     selected_nav = nav_options[0]
 else:
-    st.markdown('<div class="nav-bar-box">', unsafe_allow_html=True)
-    selected_nav = st.selectbox(
-        "🧭 Навигация по разделам виртуального музея (нажмите, чтобы выбрать раздел):",
+    selected_nav = st.pills(
+        "Разделы музея:",
         nav_options,
-        key="main_nav_select"
+        default=nav_options[0],
+        selection_mode="single",
+        label_visibility="collapsed"
     )
-    st.markdown('</div>', unsafe_allow_html=True)
+    if not selected_nav:
+        selected_nav = nav_options[0]
 
 active_section = nav_map[selected_nav]
 sec_id = active_section["id"]
@@ -1174,8 +1184,6 @@ if sec_id == "museum":
     show_museum()
 elif sec_id == "regiment":
     render_immortal_regiment(is_admin, load_json, save_json, save_media_and_sync, fix_path)
-elif sec_id == "achinsk_map":
-    render_achinsk_map(is_admin, load_json, save_json, fix_path)
 elif sec_id == "quiz":
     show_quiz()
 elif sec_id == "album":
