@@ -9,6 +9,7 @@ FONT_URL = "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSa
 FONT_BOLD_URL = "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSans/NotoSans-Bold.ttf"
 FONT_CACHE_DIR = ".font_cache"
 
+
 def _get_cyrillic_fonts():
     os.makedirs(FONT_CACHE_DIR, exist_ok=True)
     reg_path = os.path.join(FONT_CACHE_DIR, "NotoSans-Regular.ttf")
@@ -21,13 +22,13 @@ def _get_cyrillic_fonts():
             except Exception:
                 pass
 
-    # Проверка системных шрифтов Linux (DejaVuSans часто предустановлен в Streamlit Cloud)
     sys_reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     sys_bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
     final_reg = reg_path if os.path.exists(reg_path) else (sys_reg if os.path.exists(sys_reg) else None)
     final_bold = bold_path if os.path.exists(bold_path) else (sys_bold if os.path.exists(sys_bold) else None)
     return final_reg, final_bold
+
 
 def _wrap_text(draw, text, font, max_width, max_lines=3):
     words = text.replace("\n", " ").split()
@@ -50,8 +51,9 @@ def _wrap_text(draw, text, font, max_width, max_lines=3):
         lines[-1] = lines[-1][:max(0, len(lines[-1]) - 3)] + "..."
     return lines
 
+
 def build_labels_pdf(selected_items, site_url):
-    # Формат листа А4 при 150 DPI: 1240 x 1754 px (сетка 2 колонки x 4 ряда = 8 этикеток на лист)
+    # А4 при 150 DPI: 1240 x 1754 px, сетка 2 колонки x 4 ряда = 8 этикеток на лист
     W, H = 1240, 1754
     margin_x, margin_y = 55, 60
     gap_x, gap_y = 30, 26
@@ -85,121 +87,120 @@ def build_labels_pdf(selected_items, site_url):
             x1 = x0 + card_w
             y1 = y0 + card_h
 
-            # Фон карточки и двойная музейная рамка + пунктир для вырезания
+            # Пунктирная рамка для вырезания
             draw.rectangle([x0 - 4, y0 - 4, x1 + 4, y1 + 4], outline="#BBBBBB", width=1)
+            # Карточка
             draw.rectangle([x0, y0, x1, y1], fill="#FFFDF9", outline="#8B1E24", width=4)
-            draw.rectangle([x0 + 7, y0 + 7, x1 - 7, y1 - 7], outline="#C59B27", width=2)
+            # Внутренняя тонкая рамка
+            draw.rectangle([x0 + 8, y0 + 8, x1 - 8, y1 - 8], outline="#C59B27", width=1)
 
-            # Бордовая шапка этикетки
-            header_h = 38
-            draw.rectangle([x0 + 7, y0 + 7, x1 - 7, y0 + 7 + header_h], fill="#4A151B")
-            draw.text((x0 + 18, y0 + 15), "МУЗЕЙ ПОИСКОВОГО ОТРЯДА ИМ. Ф.А. КОЛТЫГИ", fill="#FDFBF7", font=f_header)
+            pad = 16
+            inner_x0 = x0 + pad
+            inner_x1 = x1 - pad
+            inner_w = inner_x1 - inner_x0
 
-            # Генерация QR-кода справа
-            item_url = f"{site_url.rstrip('/')}/?item={orig_idx}"
-            qr = qrcode.QRCode(version=1, box_size=6, border=1)
-            qr.add_data(item_url)
+            # Заголовок
+            header_text = "ВИРТУАЛЬНЫЙ МУЗЕЙ • г. АЧИНСК"
+            hb = draw.textbbox((0, 0), header_text, font=f_header)
+            hw = hb[2] - hb[0]
+            draw.text(((x0 + x1 - hw) / 2, y0 + 14), header_text, font=f_header, fill="#8B1E24")
+
+            # Разделитель
+            draw.line([(inner_x0, y0 + 38), (inner_x1, y0 + 38)], fill="#C59B27", width=1)
+
+            # Название
+            title_lines = _wrap_text(draw, item.get("title", ""), f_title, inner_w, max_lines=2)
+            ty = y0 + 48
+            for line in title_lines:
+                draw.text((inner_x0, ty), line, font=f_title, fill="#2C0B0E")
+                ty += 28
+
+            # Категория
+            cat_text = item.get("category", "")
+            draw.text((inner_x0, ty + 4), cat_text, font=f_cat, fill="#8B1E24")
+            ty += 26
+
+            # QR-код
+            qr_size = 130
+            qr_x = x1 - pad - qr_size
+            qr_y = y1 - pad - qr_size - 22
+
+            qr_url = f"{site_url}?item={orig_idx}"
+            qr = qrcode.QRCode(version=1, box_size=10, border=1)
+            qr.add_data(qr_url)
             qr.make(fit=True)
             qr_img = qr.make_image(fill_color="#2C0B0E", back_color="#FFFDF9").convert("RGB")
-            qr_size = 168
-            qr_img = qr_img.resize((qr_size, qr_size), Image.Resampling.NEAREST)
-
-            qr_x = x1 - qr_size - 22
-            qr_y = y0 + 62
+            qr_img = qr_img.resize((qr_size, qr_size), Image.Resampling.LANCZOS)
             sheet.paste(qr_img, (qr_x, qr_y))
-            draw.rectangle([qr_x - 3, qr_y - 3, qr_x + qr_size + 3, qr_y + qr_size + 3], outline="#C59B27", width=2)
-            draw.text((qr_x + 6, qr_y + qr_size + 8), "Наведите камеру", fill="#8B1E24", font=f_hint)
 
-            # Текстовая часть слева от QR-кода
-            text_max_w = qr_x - (x0 + 22) - 14
-            cur_y = y0 + 58
+            # Рамка вокруг QR
+            draw.rectangle([qr_x - 2, qr_y - 2, qr_x + qr_size + 2, qr_y + qr_size + 2], outline="#C59B27", width=1)
 
-            title_lines = _wrap_text(draw, item.get("title", "Экспонат"), f_title, text_max_w, max_lines=3)
-            for line in title_lines:
-                draw.text((x0 + 22, cur_y), line, fill="#2C0B0E", font=f_title)
-                cur_y += 28
+            # Подпись под QR
+            hint = "Наведите камеру телефона"
+            hb = draw.textbbox((0, 0), hint, font=f_hint)
+            hw = hb[2] - hb[0]
+            draw.text((qr_x + (qr_size - hw) / 2, qr_y + qr_size + 6), hint, font=f_hint, fill="#5C4D3C")
 
-            cur_y += 6
-            cat_lines = _wrap_text(draw, f"Раздел: {item.get('category', '')}", f_cat, text_max_w, max_lines=2)
-            for line in cat_lines:
-                draw.text((x0 + 22, cur_y), line, fill="#8B1E24", font=f_cat)
-                cur_y += 21
-
-            cur_y += 10
-            raw_desc = item.get("description", "").replace("Историческая справка:", "").replace("Звание и должность:", "").strip()
-            desc_lines = _wrap_text(draw, raw_desc, f_desc, text_max_w, max_lines=5)
+            # Описание (слева от QR)
+            desc_w = inner_w - qr_size - 20
+            desc_lines = _wrap_text(draw, item.get("description", ""), f_desc, desc_w, max_lines=5)
+            dy = ty + 4
             for line in desc_lines:
-                draw.text((x0 + 22, cur_y), line, fill="#3B3127", font=f_desc)
-                cur_y += 22
-
-            # Нижняя подпись школы
-            draw.text((x0 + 22, y1 - 30), f"МБОУ «СШ № 11» г. Ачинск • Инв. № {orig_idx + 1:03d}", fill="#7A6A58", font=f_cat)
+                draw.text((inner_x0, dy), line, font=f_desc, fill="#2B241E")
+                dy += 22
 
         pages.append(sheet)
 
+    if not pages:
+        return None
+
     pdf_buf = io.BytesIO()
-    if pages:
-        pages[0].save(pdf_buf, format="PDF", resolution=150.0, save_all=True, append_images=pages[1:])
+    pages[0].save(pdf_buf, format="PDF", save_all=True, append_images=pages[1:], resolution=150)
     return pdf_buf.getvalue()
 
+
 def render_labels_generator(exhibits, site_url):
-    st.markdown("### 🖨️ Генератор музейных этикеток с QR-кодами для витрин (PDF)")
-    st.write(
-        "Выберите экспонаты или Героев Советского Союза — система автоматически сформирует лист формата **А4** "
-        "с вырезными табличками в рамке, инвентарным номером и индивидуальным QR-кодом (по 8 этикеток на лист)."
+    st.markdown("#### 🏷️ Генератор музейных этикеток с QR-кодами")
+    st.caption(
+        "Выберите экспонаты или Героев, для которых нужно напечатать этикетки. "
+        "На листе А4 размещается 8 этикеток с QR-кодами для быстрого перехода на карточку в виртуальном музее."
     )
 
     if not exhibits:
-        st.info("В архиве пока нет записей для печати этикеток.")
+        st.info("В архиве пока нет экспонатов для печати этикеток.")
         return
 
-    col_sel1, col_sel2 = st.columns([1.2, 2])
-    with col_sel1:
-        filter_cat = st.selectbox(
-            "Фильтр по залу для быстрого выбора:",
-            ["Все записи", "Только предметы и находки (без Героев)", "Только Герои Советского Союза г. Ачинск"],
-            key="lbl_cat_filter"
-        )
-
-    candidates = []
+    options = []
     for idx, item in enumerate(exhibits):
-        is_hero = (item.get("category") == "Герои Советского Союза г. Ачинск")
-        if filter_cat == "Только предметы и находки (без Героев)" and is_hero:
-            continue
-        if filter_cat == "Только Герои Советского Союза г. Ачинск" and not is_hero:
-            continue
-        candidates.append((idx, item))
+        label = f"{idx + 1}. {item.get('title', 'Без названия')} — {item.get('category', '')}"
+        options.append((idx, label))
 
-    options_map = {f"№ {idx + 1:03d} — {item['title']} ({item['category']})": (idx, item) for idx, item in candidates}
-    all_keys = list(options_map.keys())
-
-    select_all = st.checkbox("Выбрать все отфильтрованные записи сразу", value=True, key="lbl_sel_all")
-    default_selection = all_keys if select_all else all_keys[:4]
-
-    chosen_labels = st.multiselect(
-        "Какие этикетки включить в PDF-лист для печати:",
-        options=all_keys,
-        default=default_selection,
-        key="lbl_multiselect"
+    selected_labels = st.multiselect(
+        "Выберите записи для печати:",
+        options=[label for _, label in options],
+        default=[label for _, label in options[: min(8, len(options))]],
+        key="labels_multiselect",
     )
 
-    if chosen_labels:
-        selected_pairs = [options_map[k] for k in chosen_labels]
-        if st.button(f"📄 Сформировать PDF-файл ({len(selected_pairs)} шт.)", key="btn_make_pdf", use_container_width=True):
-            with st.spinner("Генерируем макеты этикеток с QR-кодами на листе А4..."):
-                pdf_bytes = build_labels_pdf(selected_pairs, site_url)
-                st.session_state["ready_labels_pdf"] = pdf_bytes
-                st.session_state["ready_labels_count"] = len(selected_pairs)
+    selected_indices = [idx for idx, label in options if label in selected_labels]
 
-        if "ready_labels_pdf" in st.session_state and st.session_state["ready_labels_pdf"]:
-            st.success(f"✅ Готово! Сформировано этикеток: **{st.session_state['ready_labels_count']}** (разложены по 8 штук на лист А4).")
-            st.download_button(
-                label="⬇️ Скачать готовый PDF для печати на принтере",
-                data=st.session_state["ready_labels_pdf"],
-                file_name="museum_qr_labels_A4.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-                key="dl_labels_pdf_btn"
-            )
-    else:
-        st.warning("Выберите хотя бы один экспонат из списка выше.")
+    if not selected_indices:
+        st.info("Выберите хотя бы одну запись для печати.")
+        return
+
+    if st.button("🖨️ Сгенерировать PDF с этикетками", key="gen_labels_pdf"):
+        with st.spinner("Готовим PDF с этикетками и QR-кодами..."):
+            selected_items = [(idx, exhibits[idx]) for idx in selected_indices]
+            pdf_bytes = build_labels_pdf(selected_items, site_url)
+            if pdf_bytes:
+                st.success(f"Готово! Этикеток: {len(selected_items)}. Файл можно скачать ниже.")
+                st.download_button(
+                    label="⬇️ Скачать PDF с этикетками",
+                    data=pdf_bytes,
+                    file_name=f"museum_labels_{len(selected_items)}.pdf",
+                    mime="application/pdf",
+                    key="dl_labels_pdf",
+                )
+            else:
+                st.error("Не удалось сформировать PDF. Проверьте выбранные записи.")
