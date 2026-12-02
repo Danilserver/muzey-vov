@@ -87,11 +87,8 @@ def build_labels_pdf(selected_items, site_url):
             x1 = x0 + card_w
             y1 = y0 + card_h
 
-            # Пунктирная рамка для вырезания
             draw.rectangle([x0 - 4, y0 - 4, x1 + 4, y1 + 4], outline="#BBBBBB", width=1)
-            # Карточка
             draw.rectangle([x0, y0, x1, y1], fill="#FFFDF9", outline="#8B1E24", width=4)
-            # Внутренняя тонкая рамка
             draw.rectangle([x0 + 8, y0 + 8, x1 - 8, y1 - 8], outline="#C59B27", width=1)
 
             pad = 16
@@ -99,28 +96,23 @@ def build_labels_pdf(selected_items, site_url):
             inner_x1 = x1 - pad
             inner_w = inner_x1 - inner_x0
 
-            # Заголовок
             header_text = "ВИРТУАЛЬНЫЙ МУЗЕЙ • г. АЧИНСК"
             hb = draw.textbbox((0, 0), header_text, font=f_header)
             hw = hb[2] - hb[0]
             draw.text(((x0 + x1 - hw) / 2, y0 + 14), header_text, font=f_header, fill="#8B1E24")
 
-            # Разделитель
             draw.line([(inner_x0, y0 + 38), (inner_x1, y0 + 38)], fill="#C59B27", width=1)
 
-            # Название
             title_lines = _wrap_text(draw, item.get("title", ""), f_title, inner_w, max_lines=2)
             ty = y0 + 48
             for line in title_lines:
                 draw.text((inner_x0, ty), line, font=f_title, fill="#2C0B0E")
                 ty += 28
 
-            # Категория
             cat_text = item.get("category", "")
             draw.text((inner_x0, ty + 4), cat_text, font=f_cat, fill="#8B1E24")
             ty += 26
 
-            # QR-код
             qr_size = 130
             qr_x = x1 - pad - qr_size
             qr_y = y1 - pad - qr_size - 22
@@ -133,16 +125,13 @@ def build_labels_pdf(selected_items, site_url):
             qr_img = qr_img.resize((qr_size, qr_size), Image.Resampling.LANCZOS)
             sheet.paste(qr_img, (qr_x, qr_y))
 
-            # Рамка вокруг QR
             draw.rectangle([qr_x - 2, qr_y - 2, qr_x + qr_size + 2, qr_y + qr_size + 2], outline="#C59B27", width=1)
 
-            # Подпись под QR
             hint = "Наведите камеру телефона"
             hb = draw.textbbox((0, 0), hint, font=f_hint)
             hw = hb[2] - hb[0]
             draw.text((qr_x + (qr_size - hw) / 2, qr_y + qr_size + 6), hint, font=f_hint, fill="#5C4D3C")
 
-            # Описание (слева от QR)
             desc_w = inner_w - qr_size - 20
             desc_lines = _wrap_text(draw, item.get("description", ""), f_desc, desc_w, max_lines=5)
             dy = ty + 4
