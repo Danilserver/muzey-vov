@@ -14,6 +14,11 @@ REGIMENT_DIR = "regiment_files"
 
 os.makedirs(REGIMENT_DIR, exist_ok=True)
 
+# Максимум портретов на одну звезду. Если больше — автоматически
+# создаётся несколько звёзд подряд (по 60 портретов в каждой).
+MAX_PER_STAR = 60
+
+
 def _make_thumb_b64(img_path, size=(200, 200)):
     try:
         img = Image.open(img_path)
@@ -31,8 +36,9 @@ def _make_thumb_b64(img_path, size=(200, 200)):
     except Exception:
         return None
 
+
 def _is_inside_star(x, y):
-    # Проверка попадания точки (x, y) в правильную пятиконечную звезду в квадрате [0..100] x [0..100]
+    # Проверка попадания точки (x, y) в правильную пятиконечную звезду [0..100] x [0..100]
     cx, cy = 50.0, 52.0
     R = 48.0
     r = R * 0.382
@@ -51,71 +57,153 @@ def _is_inside_star(x, y):
         j = i
     return inside
 
-def _generate_filled_star_positions(n):
+
+def _farthest_point_sampling(pts, n):
+    """
+    Выбирает n точек из pts, максимизируя минимальное расстояние между выбранными.
+    Гарантирует равномерное распределение по всей площади звезды —
+    без «кучи в центре» и без наложений.
+    """
     if n <= 0:
         return []
-    # Подбираем шаг сетки внутри звезды так, чтобы вместить ровно n портретов без наложений и с плотным заполнением
-    for grid_dim in range(6, 36):
-        pts = []
+    if n >= len(pts):
+        return list(pts)
+
+    center = (50.0, 52.0)
+    # Первая точка — ближайшая к центру звезды
+    first_idx = min(
+        range(len(pts)),
+        key=lambda i: math.hypot(pts[i][0] - center[0], pts[i][1] - center[1])
+    )
+    selected_indices = {first_idx}
+    selected = [pts[first_idx]]
+
+    # min_dists[i] — расстояние от точки i до ближайшей уже выбранной
+    min_dists = [
+        math.hypot(p[0] - pts[first_idx][0], p[1] - pts[first_idx][1])
+        for p in pts
+    ]
+
+    for _ in range(n - 1):
+        best_idx = -1
+        best_dist = -1.0
+        for i in range(len(pts)):
+            if i in selected_indices:
+                continue
+            if min_dists[i] > best_dist:
+                best_dist = min_dists[i]
+                best_idx = i
+        if best_idx == -1:
+            break
+        selected_indices.add(best_idx)
+        selected.append(pts[best_idx])
+        for i in range(len(pts)):
+            d = math.hypot(
+                pts[i][0] - pts[best_idx][0],
+                pts[i][1] - pts[best_idx][1]
+            )
+            if d < min_dists[i]:
+                min_dists[i] = d
+
+    return selected
+
+
+def _generate_filled_star_positions(n):
+    """
+    Возвращает список [(x%, y%, cell_pct), ...] для n портретов внутри звезды.
+    cell_pct — размер ячейки в % от ширины stage, чтобы на любом экране
+    ячейки масштабировались пропорционально и не перекрывались.
+    """
+    if n <= 0:
+        return []
+
+    # Ищем минимальную сетку, в которую n точек влезают без наложений.
+    # Чем меньше grid_dim — тем крупнее ячейки. Ограничение cell_pct <= 14%
+    # не даёт ячейкам стать гигантскими при малом количестве портретов.
+    for grid_dim in range(4, 45):
         margin = 6.0
         step = (100.0 - 2 * margin) / (grid_dim - 1)
+        cell_pct = min(step * 0.85, 14.0)
+
+        pts = []
         for row in range(grid_dim):
             y = margin + row * step
-            # Небольшой шахматный сдвиг для более плотной и красивой укладки внутри лучей
+            # Шахматный сдвиг для более плотной и красивой укладки
             offset = (step * 0.45) if (row % 2 == 1) else 0.0
             for col in range(grid_dim):
                 x = margin + col * step + offset
                 if x <= 100.0 - margin and _is_inside_star(x, y):
-                    dist_center = math.hypot(x - 50.0, y - 52.0)
-                    pts.append((dist_center, x, y, step))
+                    pts.append((x, y))
+
         if len(pts) >= n:
-            # Сортируем от центра к краям, чтобы звезда равномерно заполнялась изнутри и по лучам
-            pts.sort(key=lambda item: (round(item[0], 1), item[2], item[1]))
-            selected = pts[:n]
-            cell_px = int(max(34, min(68, (640.0 / grid_dim) * 0.88)))
-            return [(x, y, cell_px) for _, x, y, _ in selected]
+            selected = _farthest_point_sampling(pts, n)
+            return [(x, y, cell_pct) for x, y in selected]
 
-    # Запасной вариант при очень большом количестве участников (> 400)
-    pts = []
-    grid_dim = 36
-    step = 88.0 / (grid_dim - 1)
-    for row in range(grid_dim):
-        for col in range(grid_dim):
-            x = 6.0 + col * step
-            y = 6.0 + row * step
-            if _is_inside_star(x, y):
-                pts.append((x, y, 26))
-    return pts[:n]
+    # Крайний случай (не должно случаться из-за разбиения на группы)
+    return [(50.0, 52.0, 6.0)] * n
 
-def render_star_wall(tiles):
-    if not tiles:
-        return
 
+def _build_star_cells_html(tiles):
     positions = _generate_filled_star_positions(len(tiles))
     cells_html = ""
+
     for idx, t in enumerate(tiles):
-        x, y, cell_px = positions[idx]
+        x, y, cell_pct = positions[idx]
         safe_name = html.escape(t["name"])
         safe_role = html.escape(t["role"])
         safe_desc = html.escape(t["desc"])
         safe_b64 = t["b64"] if t["b64"] else ""
         border_col = "#FFD54F" if t["is_gold"] else "#F5E1A4"
-        font_sz = max(8, int(cell_px * 0.22))
 
         if t["b64"]:
             inner = f'<img src="data:image/jpeg;base64,{t["b64"]}" alt="{safe_name}" />'
         else:
             initials = "".join([w[0] for w in t["name"].split()[:2]]).upper()
-            inner = f'<div class="no-photo"><span>🎖️</span><small style="font-size:{font_sz}px;">{html.escape(initials)}</small></div>'
+            inner = (
+                f'<div class="no-photo">'
+                f'<span>🎖️</span>'
+                f'<small>{html.escape(initials)}</small>'
+                f'</div>'
+            )
 
         cells_html += (
             f'<div class="star-cell" '
-            f'style="left:{x:.2f}%; top:{y:.2f}%; width:{cell_px}px; height:{cell_px}px; border-color:{border_col};" '
+            f'style="left:{x:.2f}%; top:{y:.2f}%; width:{cell_pct:.2f}%; border-color:{border_col};" '
             f'onclick="showHeroCard(this)" '
-            f'data-name="{safe_name}" data-role="{safe_role}" data-desc="{safe_desc}" data-b64="{safe_b64}">'
+            f'data-name="{safe_name}" data-role="{safe_role}" '
+            f'data-desc="{safe_desc}" data-b64="{safe_b64}">'
             f'{inner}'
             f'</div>'
         )
+
+    return cells_html
+
+
+def render_star_wall(tiles):
+    if not tiles:
+        return
+
+    # Разбиваем портреты на группы по MAX_PER_STAR.
+    # Для 60 и меньше — одна звезда, для 61–120 — две и т.д.
+    groups = [tiles[i:i + MAX_PER_STAR] for i in range(0, len(tiles), MAX_PER_STAR)]
+
+    stars_html = ""
+    for g_idx, group in enumerate(groups):
+        if g_idx > 0:
+            stars_html += '<div class="star-separator"></div>'
+        cells_html = _build_star_cells_html(group)
+        stars_html += f'''
+        <div class="star-stage">
+            <svg class="star-bg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polygon points="50,2 61.8,36.5 98,36.5 68.7,57.8 79.9,92 50,70.8 20.1,92 31.3,57.8 2,36.5 38.2,36.5"
+                         fill="rgba(197, 155, 39, 0.14)" stroke="#C59B27" stroke-width="0.9" stroke-linejoin="round"/>
+            </svg>
+            {cells_html}
+        </div>
+        '''
+
+    # Высота iframe: 200 px под карточку + 760 px на каждую звезду
+    iframe_height = 200 + len(groups) * 760
 
     wall_html = f"""
     <!DOCTYPE html>
@@ -139,6 +227,9 @@ def render_star_wall(tiles):
                 aspect-ratio: 1 / 1;
                 margin: 0 auto;
             }}
+            .star-separator {{
+                height: 24px;
+            }}
             .star-bg {{
                 position: absolute;
                 inset: 0;
@@ -157,6 +248,7 @@ def render_star_wall(tiles):
                 box-shadow: 0 4px 12px rgba(0,0,0,0.65);
                 transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
                 z-index: 2;
+                aspect-ratio: 1 / 1;
             }}
             .star-cell:hover, .star-cell.selected {{
                 transform: translate(-50%, -50%) scale(1.32);
@@ -179,15 +271,16 @@ def render_star_wall(tiles):
                 justify-content: center;
                 background: linear-gradient(135deg, #6E1C24 0%, #2C0B0E 100%);
                 color: #FFD54F;
-                font-size: 13px;
+                font-size: 14px;
                 line-height: 1.1;
             }}
             .no-photo small {{
                 font-weight: bold;
                 color: #FDFBF7;
+                font-size: 11px;
             }}
             .detail-card {{
-                margin-top: 14px;
+                margin-top: 18px;
                 background: #FFFDF9;
                 color: #2B2118;
                 border: 1px solid #C59B27;
@@ -246,13 +339,7 @@ def render_star_wall(tiles):
         </style>
     </head>
     <body>
-        <div class="star-stage">
-            <svg class="star-bg" viewBox="0 0 100 100" preserveAspectRatio="none">
-                <polygon points="50,2 61.8,36.5 98,36.5 68.7,57.8 79.9,92 50,70.8 20.1,92 31.3,57.8 2,36.5 38.2,36.5"
-                         fill="rgba(197, 155, 39, 0.14)" stroke="#C59B27" stroke-width="0.9" stroke-linejoin="round"/>
-            </svg>
-            {cells_html}
-        </div>
+        {stars_html}
 
         <div class="detail-card" id="detail-box">
             <img id="card-img" class="detail-photo" src="" alt="Портрет" />
@@ -288,7 +375,8 @@ def render_star_wall(tiles):
     </body>
     </html>
     """
-    components.html(wall_html, height=960, scrolling=True)
+    components.html(wall_html, height=iframe_height, scrolling=True)
+
 
 def render_immortal_regiment(is_admin, load_json_fn, save_json_fn, save_media_fn, fix_path_fn):
     st.subheader("🎖️ Бессмертный полк МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги»")
@@ -329,7 +417,6 @@ def render_immortal_regiment(is_admin, load_json_fn, save_json_fn, save_media_fn
                                 save_json_fn(REGIMENT_FILE, entries, "Удалена заявка Бессмертного полка")
                                 st.rerun()
 
-    # Кнопка добавления героя наверху страницы
     with st.expander("➕ Добавить своего героя в Бессмертный полк школы № 11 (на модерацию)", expanded=False):
         st.caption("После отправки анкета появится в Звезде Победы и в общем строю после проверки хранителем музея (если вы вошли как администратор — публикуется сразу).")
         with st.form("add_regiment_form", clear_on_submit=True):
@@ -405,7 +492,11 @@ def render_immortal_regiment(is_admin, load_json_fn, save_json_fn, save_media_fn
             "is_gold": False
         })
 
-    # Звезда Победы с плотным внутренним заполнением
+    # Звезда Победы — автоматически разбивается на несколько звёзд при >60 портретов
+    total = len(tiles)
+    if total > MAX_PER_STAR:
+        star_count = (total + MAX_PER_STAR - 1) // MAX_PER_STAR
+        st.caption(f"⭐ В строю **{total}** героев — они размещены на **{star_count}** звёздах Победы.")
     render_star_wall(tiles)
     st.divider()
 
