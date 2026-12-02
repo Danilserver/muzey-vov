@@ -24,16 +24,21 @@ def _load_division(load_json_fn):
         "formation_date": "",
         "formation_place": "",
         "short_history": "",
+        "full_history": "",
         "main_image": None,
         "gallery": [],
         "battle_path": [],
-        "wwii_timeline": [],
+        "order_of_battle": [],
         "commanders": [],
         "awards": [],
         "heroes": [],
-        "documents": []
+        "documents": [],
+        "memorials": [],
+        "interesting_facts": []
     })
 
+
+# ---------- КАРТА ----------
 
 def _build_route_map(points):
     if not HAS_FOLIUM or not points:
@@ -43,26 +48,31 @@ def _build_route_map(points):
     lons = [p["lon"] for p in points]
     center = [sum(lats) / len(lats), sum(lons) / len(lons)]
 
-    # CartoDB Positron — чистый стиль без флагов и спорных территорий.
-    # attribution_control=False и control_scale=False убирают всё снизу.
+    # Esri World Topo — нейтральная топографическая карта без политических флагов,
+    # стабильно работает в России. tiles=None, чтобы не было стандартного OSM-слоя.
     m = folium.Map(
         location=center,
         zoom_start=4,
-        tiles="CartoDB positron",
+        tiles=None,
         control_scale=False,
-        attribution_control=False,
         zoom_control=True,
-        min_zoom=3,
-        max_zoom=10
     )
 
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+        attr="Esri World Topo",
+        name="Топографическая карта",
+        max_zoom=18,
+    ).add_to(m)
+
+    # Скрываем attribution + сепия-стиль «старая карта» + рамка попапов
     vintage_css = """
     <style>
-    .leaflet-tile-pane {
-        filter: sepia(55%) contrast(92%) brightness(98%) saturate(70%);
-    }
     .leaflet-control-attribution { display: none !important; }
     .leaflet-bottom.leaflet-right { display: none !important; }
+    .leaflet-tile-pane {
+        filter: sepia(45%) contrast(92%) brightness(100%) saturate(75%);
+    }
     .leaflet-popup-content-wrapper {
         background: #FFFDF9;
         border: 2px solid #8B1E24;
@@ -87,6 +97,19 @@ def _build_route_map(points):
     """
     m.get_root().html.add_child(folium.Element(vintage_css))
 
+    # Автозум на маршрут: карта сама подбирает оптимальный масштаб,
+    # чтобы не показывать лишние регионы при клике
+    if len(points) >= 2:
+        pad_lat = 1.5
+        pad_lon = 1.5
+        sw = [min(lats) - pad_lat, min(lons) - pad_lon]
+        ne = [max(lats) + pad_lat, max(lons) + pad_lon]
+        try:
+            m.fit_bounds([sw, ne])
+        except Exception:
+            pass
+
+    # Линия маршрута
     if len(points) >= 2:
         coords = [[p["lat"], p["lon"]] for p in points]
         folium.PolyLine(
@@ -97,58 +120,33 @@ def _build_route_map(points):
             dash_array="10, 6"
         ).add_to(m)
 
+    # Маркеры с богатыми попапами
     for i, p in enumerate(points, start=1):
         popup_html = f"""
         <div style="min-width: 260px; max-width: 340px;">
-            <div style="
-                color: #C59B27;
-                font-size: 12px;
-                font-weight: bold;
-                letter-spacing: 0.6px;
-                margin-bottom: 6px;
-                text-transform: uppercase;
-            ">{p.get('date', '')}</div>
-            <div style="
-                color: #2C0B0E;
-                font-size: 17px;
-                font-weight: bold;
-                font-family: Georgia, serif;
-                margin-bottom: 8px;
-                line-height: 1.3;
-            ">{p.get('title', '')}</div>
-            <div style="
-                color: #8B1E24;
-                font-size: 12.5px;
-                margin-bottom: 10px;
-                font-weight: 600;
-            ">📍 {p.get('location', '')}</div>
-            <div style="
-                color: #2B241E;
-                font-size: 13.5px;
-                line-height: 1.55;
-            ">{p.get('text', '')}</div>
+            <div style="color:#C59B27;font-size:12px;font-weight:bold;
+                        letter-spacing:0.6px;margin-bottom:6px;
+                        text-transform:uppercase;">{p.get('date', '')}</div>
+            <div style="color:#2C0B0E;font-size:17px;font-weight:bold;
+                        font-family:Georgia,serif;margin-bottom:8px;
+                        line-height:1.3;">{p.get('title', '')}</div>
+            <div style="color:#8B1E24;font-size:12.5px;margin-bottom:10px;
+                        font-weight:600;">📍 {p.get('location', '')}</div>
+            <div style="color:#2B241E;font-size:13.5px;line-height:1.55;">
+                {p.get('text', '')}
+            </div>
         </div>
         """
 
         icon = folium.DivIcon(
             html=f"""
-            <div style="
-                background: #8B1E24;
-                color: #FDFBF7;
-                border: 3px solid #C59B27;
-                border-radius: 50%;
-                width: 36px;
-                height: 36px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-weight: bold;
-                font-family: Georgia, serif;
-                font-size: 16px;
-                box-shadow: 0 3px 10px rgba(0,0,0,0.55);
-                cursor: pointer;
-                transition: transform 0.15s ease;
-            ">{i}</div>
+            <div style="background:#8B1E24;color:#FDFBF7;
+                        border:3px solid #C59B27;border-radius:50%;
+                        width:36px;height:36px;display:flex;
+                        align-items:center;justify-content:center;
+                        font-weight:bold;font-family:Georgia,serif;
+                        font-size:16px;box-shadow:0 3px 10px rgba(0,0,0,0.55);
+                        cursor:pointer;">{i}</div>
             """,
             icon_size=(36, 36),
             icon_anchor=(18, 18)
@@ -238,15 +236,12 @@ def _render_route_map(battle_path):
             top_left, top_right = st.columns([0.6, 5])
             with top_left:
                 st.markdown(
-                    f"<div style='"
-                    f"background:#8B1E24;color:#FDFBF7;"
+                    f"<div style='background:#8B1E24;color:#FDFBF7;"
                     f"border:3px solid #C59B27;border-radius:50%;"
-                    f"width:52px;height:52px;display:flex;align-items:center;"
-                    f"justify-content:center;font-size:22px;font-weight:bold;"
-                    f"font-family:Georgia,serif;"
-                    f"'>"
-                    f"{sel_idx + 1}"
-                    f"</div>",
+                    f"width:52px;height:52px;display:flex;"
+                    f"align-items:center;justify-content:center;"
+                    f"font-size:22px;font-weight:bold;"
+                    f"font-family:Georgia,serif;'>{sel_idx + 1}</div>",
                     unsafe_allow_html=True
                 )
             with top_right:
@@ -257,163 +252,26 @@ def _render_route_map(battle_path):
     else:
         st.caption("ℹ️ Выберите маркер на карте, чтобы увидеть подробности в этом блоке.")
 
-    st.caption(
-        "🔴 Маркеры с номерами — этапы боевого пути в хронологическом порядке."
-    )
+    st.caption("🔴 Маркеры с номерами — этапы боевого пути в хронологическом порядке.")
 
 
-def _render_wwii_timeline(timeline):
-    st.markdown("### 📅 Хронология Великой Отечественной войны")
-    st.caption(
-        "Ключевые события 1941–1945 годов и то, как они отразились на Ачинске "
-        "и бойцах 378-й стрелковой дивизии."
-    )
+# ---------- КОНТЕНТ ----------
 
-    if not timeline:
-        st.info("Хронология пока не заполнена.")
+def _render_full_history(full_history):
+    if not full_history:
         return
-
-    items_html = ""
-    for ev in timeline:
-        date = ev.get("date", "")
-        title = ev.get("title", "")
-        text = ev.get("text", "")
-        note = ev.get("local_note", "")
-
-        note_html = ""
-        if note:
-            note_html = f"""
-            <div class="wwii-note">
-                <span class="wwii-note-label">⭐ Ачинск и дивизия:</span>
-                <span>{note}</span>
-            </div>
-            """
-
-        items_html += f"""
-        <div class="wwii-item">
-            <div class="wwii-dot"></div>
-            <div class="wwii-card">
-                <div class="wwii-date">{date}</div>
-                <div class="wwii-title">{title}</div>
-                <div class="wwii-text">{text}</div>
-                {note_html}
-            </div>
-        </div>
-        """
-
-    timeline_html = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="utf-8" />
-        <style>
-            * {{ box-sizing: border-box; }}
-            body {{
-                margin: 0;
-                padding: 12px 4px 20px 4px;
-                background: transparent;
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                color: #2B241E;
-            }}
-            .wwii-timeline {{
-                position: relative;
-                max-width: 820px;
-                margin: 0 auto;
-                padding-left: 32px;
-            }}
-            .wwii-timeline::before {{
-                content: "";
-                position: absolute;
-                left: 11px;
-                top: 10px;
-                bottom: 10px;
-                width: 3px;
-                background: linear-gradient(to bottom, #C59B27, #8B1E24);
-                border-radius: 2px;
-            }}
-            .wwii-item {{
-                position: relative;
-                margin-bottom: 18px;
-            }}
-            .wwii-dot {{
-                position: absolute;
-                left: -28px;
-                top: 18px;
-                width: 20px;
-                height: 20px;
-                border-radius: 50%;
-                background: #8B1E24;
-                border: 3px solid #C59B27;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-                z-index: 2;
-            }}
-            .wwii-card {{
-                background: #FFFDF9;
-                border: 1px solid #E5DEC9;
-                border-left: 4px solid #8B1E24;
-                border-radius: 10px;
-                padding: 14px 18px;
-                box-shadow: 0 2px 10px rgba(43, 33, 24, 0.06);
-            }}
-            .wwii-date {{
-                font-family: 'Georgia', serif;
-                color: #8B1E24;
-                font-size: 15px;
-                font-weight: bold;
-                margin-bottom: 4px;
-            }}
-            .wwii-title {{
-                font-family: 'Georgia', serif;
-                color: #2C0B0E;
-                font-size: 18px;
-                font-weight: bold;
-                margin-bottom: 8px;
-                line-height: 1.3;
-            }}
-            .wwii-text {{
-                font-size: 14.5px;
-                line-height: 1.6;
-                color: #2B241E;
-                margin-bottom: 8px;
-            }}
-            .wwii-note {{
-                background: #FBF3E0;
-                border-left: 3px solid #C59B27;
-                border-radius: 6px;
-                padding: 8px 12px;
-                font-size: 13.5px;
-                line-height: 1.55;
-                color: #5C4D3C;
-            }}
-            .wwii-note-label {{
-                font-weight: bold;
-                color: #8B1E24;
-                margin-right: 4px;
-            }}
-            @media (max-width: 560px) {{
-                .wwii-timeline {{ padding-left: 26px; }}
-                .wwii-title {{ font-size: 16px; }}
-                .wwii-text {{ font-size: 13.5px; }}
-            }}
-        </style>
-    </head>
-    <body>
-        <div class="wwii-timeline">
-            {items_html}
-        </div>
-    </body>
-    </html>
-    """
-
-    height = 120 + len(timeline) * 150
-    components.html(timeline_html, height=min(height, 2000), scrolling=True)
+    st.markdown("### 📖 Подробная история дивизии")
+    with st.container(border=True):
+        for para in full_history.split("\n\n"):
+            if para.strip():
+                st.write(para.strip())
 
 
-def _render_timeline(items):
-    if not items:
-        st.info("Хронология боевого пути пока не заполнена.")
+def _render_battle_path(battle_path):
+    if not battle_path:
         return
-    for step in items:
+    st.markdown("### 📜 Хроника боевого пути")
+    for step in battle_path:
         with st.container(border=True):
             c1, c2 = st.columns([1, 4])
             with c1:
@@ -425,10 +283,47 @@ def _render_timeline(items):
                 st.write(step.get("text", ""))
 
 
+def _render_order_of_battle(order_of_battle):
+    if not order_of_battle:
+        return
+    st.markdown("### 🎯 Состав дивизии")
+    st.caption("Полки и подразделения, входившие в состав 378-й стрелковой дивизии.")
+    for unit in order_of_battle:
+        with st.container(border=True):
+            st.markdown(f"#### {unit.get('unit', '')}")
+            if unit.get("description"):
+                st.write(unit["description"])
+
+
+def _render_awards(awards):
+    if not awards:
+        return
+    st.markdown("### 🎖️ Награды и почётные наименования")
+    with st.container(border=True):
+        for award in awards:
+            st.markdown(f"- {award}")
+
+
+def _render_commanders(commanders):
+    if not commanders:
+        return
+    st.markdown("### 👤 Командиры дивизии")
+    for cmd in commanders:
+        with st.container(border=True):
+            st.markdown(f"#### {cmd.get('name', '')}")
+            caption_parts = []
+            if cmd.get("rank"):
+                caption_parts.append(cmd["rank"])
+            if cmd.get("years"):
+                caption_parts.append(cmd["years"])
+            if caption_parts:
+                st.caption(" • ".join(caption_parts))
+
+
 def _render_heroes(heroes, fix_path_fn):
     if not heroes:
-        st.info("Информация о героях дивизии пока не добавлена.")
         return
+    st.markdown("### ⭐ Герои дивизии")
     for row_i in range(0, len(heroes), 2):
         cols = st.columns(2)
         for c_i in range(2):
@@ -439,9 +334,51 @@ def _render_heroes(heroes, fix_path_fn):
                         img = fix_path_fn(hero.get("image"), DIVISION_DIR)
                         if img:
                             st.image(img, use_container_width=True)
-                        st.markdown(f"### {hero.get('name', '')}")
+                        st.markdown(f"#### {hero.get('name', '')}")
                         st.caption(hero.get("title", ""))
                         st.write(hero.get("description", ""))
+
+
+def _render_memorials(memorials, fix_path_fn):
+    if not memorials:
+        return
+    st.markdown("### 🕯️ Памятные места")
+    st.caption("Памятники и мемориалы, связанные с боевым путём дивизии.")
+    for mem in memorials:
+        with st.container(border=True):
+            col_img, col_text = st.columns([1, 2])
+            img = fix_path_fn(mem.get("image"), DIVISION_DIR)
+            with col_img:
+                if img:
+                    st.image(img, use_container_width=True)
+            with col_text:
+                st.markdown(f"#### {mem.get('title', '')}")
+                st.write(mem.get("description", ""))
+
+
+def _render_facts(facts):
+    if not facts:
+        return
+    st.markdown("### 💡 Интересные факты")
+    with st.container(border=True):
+        for fact in facts:
+            st.markdown(f"- {fact}")
+
+
+def _render_documents(documents, fix_path_fn):
+    if not documents:
+        return
+    st.markdown("### 📄 Документы и материалы")
+    for doc in documents:
+        img = fix_path_fn(doc.get("image"), DIVISION_DIR)
+        with st.container(border=True):
+            col_img, col_text = st.columns([1, 2])
+            with col_img:
+                if img:
+                    st.image(img, use_container_width=True)
+            with col_text:
+                st.markdown(f"#### {doc.get('title', '')}")
+                st.write(doc.get("description", ""))
 
 
 def _render_gallery(gallery, fix_path_fn):
@@ -457,9 +394,12 @@ def _render_gallery(gallery, fix_path_fn):
                     st.image(valid[row_i + c_i], use_container_width=True)
 
 
+# ---------- ГЛАВНАЯ ФУНКЦИЯ ----------
+
 def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix_path_fn):
     data = _load_division(load_json_fn)
 
+    # Шапка
     st.subheader(f"⭐ {data.get('title', '378-я стрелковая дивизия')}")
     if data.get("subtitle"):
         st.caption(data["subtitle"])
@@ -481,75 +421,78 @@ def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix
 
     st.divider()
 
+    # Карта
     _render_route_map(data.get("battle_path", []))
-
     st.divider()
 
-    st.markdown("### 📜 Боевой путь дивизии")
-    _render_timeline(data.get("battle_path", []))
+    # Подробная история
+    _render_full_history(data.get("full_history", ""))
 
-    st.divider()
+    # Боевой путь
+    _render_battle_path(data.get("battle_path", []))
 
-    _render_wwii_timeline(data.get("wwii_timeline", []))
+    # Состав
+    _render_order_of_battle(data.get("order_of_battle", []))
 
-    st.divider()
+    # Награды
+    _render_awards(data.get("awards", []))
 
-    if data.get("awards"):
-        st.markdown("### 🎖️ Награды дивизии")
-        for award in data["awards"]:
-            st.markdown(f"- {award}")
+    # Командиры
+    _render_commanders(data.get("commanders", []))
 
-    if data.get("commanders"):
-        st.markdown("### 👤 Командиры дивизии")
-        for cmd in data["commanders"]:
-            st.markdown(f"- **{cmd.get('name', '')}** — {cmd.get('rank', '')} ({cmd.get('years', '')})")
+    # Герои
+    _render_heroes(data.get("heroes", []), fix_path_fn)
 
-    if data.get("heroes"):
-        st.markdown("### ⭐ Герои дивизии")
-        _render_heroes(data["heroes"], fix_path_fn)
+    # Памятные места
+    _render_memorials(data.get("memorials", []), fix_path_fn)
 
-    if data.get("documents"):
-        st.markdown("### 📄 Документы и материалы")
-        for doc in data["documents"]:
-            img = fix_path_fn(doc.get("image"), DIVISION_DIR)
-            with st.container(border=True):
-                if img:
-                    st.image(img, use_container_width=True)
-                st.markdown(f"**{doc.get('title', '')}**")
-                st.write(doc.get("description", ""))
+    # Интересные факты
+    _render_facts(data.get("interesting_facts", []))
 
+    # Документы
+    _render_documents(data.get("documents", []), fix_path_fn)
+
+    # Галерея
     _render_gallery(data.get("gallery", []), fix_path_fn)
 
+    # ---------- АДМИНКА ----------
     if not is_admin:
         return
 
     st.divider()
     st.markdown("## 🛠️ Редактирование раздела (только для администратора)")
 
-    with st.expander("✏️ Основная информация", expanded=False):
+    with st.expander("✏️ Основная информация и подробная история", expanded=False):
         with st.form("div_main_form"):
             new_title = st.text_input("Название раздела", value=data.get("title", ""))
             new_subtitle = st.text_input("Подзаголовок", value=data.get("subtitle", ""))
             new_date = st.text_input("Дата формирования", value=data.get("formation_date", ""))
             new_place = st.text_input("Место формирования", value=data.get("formation_place", ""))
-            new_history = st.text_area("Краткая история", value=data.get("short_history", ""), height=150)
+            new_short = st.text_area("Краткая история", value=data.get("short_history", ""), height=120)
+            new_full = st.text_area(
+                "Подробная история (абзацы разделяйте пустой строкой)",
+                value=data.get("full_history", ""),
+                height=280
+            )
             new_main_img = st.file_uploader("Главное фото раздела", type=["jpg", "jpeg", "png"])
             if st.form_submit_button("💾 Сохранить основную информацию"):
                 data["title"] = new_title
                 data["subtitle"] = new_subtitle
                 data["formation_date"] = new_date
                 data["formation_place"] = new_place
-                data["short_history"] = new_history
+                data["short_history"] = new_short
+                data["full_history"] = new_full
                 if new_main_img is not None:
                     data["main_image"] = save_media_fn(new_main_img, DIVISION_DIR)
-                save_json_fn(DIVISION_FILE, data, "Обновлена основная информация 378-й дивизии")
+                save_json_fn(DIVISION_FILE, data, "Обновлена информация 378-й дивизии")
                 st.success("Сохранено!")
                 st.rerun()
 
+    # --- Редактирование этапов боевого пути ---
     with st.expander("🗺️ Редактировать этапы боевого пути (и координаты на карте)", expanded=False):
         st.caption(
             "Укажите широту и долготу, чтобы этап появился на карте. "
-            "Координаты можно взять на Яндекс.Картах: правый клик по точке → «Что здесь?» → внизу покажутся числа."
+            "Координаты можно взять на Яндекс.Картах: правый клик по точке → «Что здесь?»."
         )
         bp = data.get("battle_path", [])
         if not bp:
@@ -642,71 +585,93 @@ def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix
                         "lat": lat_val,
                         "lon": lon_val
                     })
-                    save_json_fn(DIVISION_FILE, data, "Добавлен этап боевого пути 378-й дивизии")
+                    save_json_fn(DIVISION_FILE, data, "Добавлен этап боевого пути")
                     st.success("Этап добавлен!")
                     st.rerun()
 
-    with st.expander("📅 Редактировать хронологию Великой Отечественной войны", expanded=False):
-        tl = data.get("wwii_timeline", [])
-        if not tl:
-            st.info("Событий пока нет — добавьте через форму ниже.")
+    # --- Состав дивизии ---
+    with st.expander("🎯 Состав дивизии (полки и подразделения)", expanded=False):
+        ob = data.get("order_of_battle", [])
+        if not ob:
+            st.info("Состав пока не заполнен — добавьте через форму ниже.")
         else:
-            for idx_tl, ev in enumerate(tl):
+            for idx_ob, unit in enumerate(ob):
                 with st.container(border=True):
-                    st.markdown(f"**Событие {idx_tl + 1}**")
-                    c_d, c_t = st.columns([1, 2])
+                    c_u, c_d = st.columns([2, 1])
+                    with c_u:
+                        ed_unit = st.text_input("Название подразделения", value=unit.get("unit", ""), key=f"ob_unit_{idx_ob}")
                     with c_d:
-                        et_date = st.text_input("Дата", value=ev.get("date", ""), key=f"tl_date_{idx_tl}")
-                    with c_t:
-                        et_title = st.text_input("Название", value=ev.get("title", ""), key=f"tl_title_{idx_tl}")
-                    et_text = st.text_area("Описание события", value=ev.get("text", ""), height=80, key=f"tl_text_{idx_tl}")
-                    et_note = st.text_area(
-                        "Связь с Ачинском / 378-й дивизией (необязательно)",
-                        value=ev.get("local_note", ""),
-                        height=70,
-                        key=f"tl_note_{idx_tl}"
-                    )
-                    c_save, c_del = st.columns([1, 1])
-                    with c_save:
-                        if st.button("💾 Сохранить", key=f"tl_save_{idx_tl}", use_container_width=True):
-                            tl[idx_tl]["date"] = et_date
-                            tl[idx_tl]["title"] = et_title
-                            tl[idx_tl]["text"] = et_text
-                            tl[idx_tl]["local_note"] = et_note
-                            data["wwii_timeline"] = tl
-                            save_json_fn(DIVISION_FILE, data, f"Обновлено событие: {et_title}")
-                            st.success("Сохранено!")
+                        st.write("")
+                        st.write("")
+                        if st.button("🗑️ Удалить", key=f"ob_del_{idx_ob}", use_container_width=True):
+                            ob.pop(idx_ob)
+                            data["order_of_battle"] = ob
+                            save_json_fn(DIVISION_FILE, data, "Удалено подразделение")
                             st.rerun()
-                    with c_del:
-                        if st.button("🗑️ Удалить", key=f"tl_del_{idx_tl}", use_container_width=True):
-                            tl.pop(idx_tl)
-                            data["wwii_timeline"] = tl
-                            save_json_fn(DIVISION_FILE, data, "Удалено событие хронологии")
-                            st.rerun()
+                    ed_desc = st.text_area("Описание", value=unit.get("description", ""), height=70, key=f"ob_desc_{idx_ob}")
+                    if st.button("💾 Сохранить", key=f"ob_save_{idx_ob}"):
+                        ob[idx_ob]["unit"] = ed_unit
+                        ob[idx_ob]["description"] = ed_desc
+                        data["order_of_battle"] = ob
+                        save_json_fn(DIVISION_FILE, data, "Обновлён состав дивизии")
+                        st.success("Сохранено!")
+                        st.rerun()
 
-        with st.form("div_timeline_add", clear_on_submit=True):
-            st.markdown("**Добавить новое событие:**")
-            c_d, c_t = st.columns([1, 2])
-            with c_d:
-                n_date = st.text_input("Дата", placeholder="Например: 9 мая 1945")
-            with c_t:
-                n_title = st.text_input("Название", placeholder="Например: День Победы")
-            n_text = st.text_area("Описание события", height=80)
-            n_note = st.text_area("Связь с Ачинском / 378-й дивизией (необязательно)", height=70)
-            if st.form_submit_button("Добавить событие"):
-                if not n_date.strip() or not n_title.strip():
-                    st.error("Заполните дату и название события!")
+        with st.form("div_ob_add", clear_on_submit=True):
+            st.markdown("**Добавить подразделение:**")
+            n_unit = st.text_input("Название", placeholder="Например: 1286-й стрелковый полк")
+            n_desc = st.text_area("Описание", height=80)
+            if st.form_submit_button("Добавить в состав"):
+                if not n_unit.strip():
+                    st.error("Введите название подразделения!")
                 else:
-                    data.setdefault("wwii_timeline", []).append({
-                        "date": n_date.strip(),
-                        "title": n_title.strip(),
-                        "text": n_text.strip(),
-                        "local_note": n_note.strip()
+                    data.setdefault("order_of_battle", []).append({
+                        "unit": n_unit.strip(),
+                        "description": n_desc.strip()
                     })
-                    save_json_fn(DIVISION_FILE, data, f"Добавлено событие: {n_title.strip()}")
-                    st.success("Событие добавлено!")
+                    save_json_fn(DIVISION_FILE, data, "Добавлено подразделение")
+                    st.success("Добавлено!")
                     st.rerun()
 
+    # --- Награды ---
+    with st.expander("🎖️ Награды и почётные наименования", expanded=False):
+        aw = data.get("awards", [])
+        if not aw:
+            st.info("Награды пока не добавлены.")
+        else:
+            for idx_aw, award in enumerate(aw):
+                with st.container(border=True):
+                    c_a, c_d = st.columns([4, 1])
+                    with c_a:
+                        ea = st.text_input("Награда", value=award, key=f"aw_txt_{idx_aw}")
+                    with c_d:
+                        st.write("")
+                        st.write("")
+                        if st.button("🗑️", key=f"aw_del_{idx_aw}", use_container_width=True):
+                            aw.pop(idx_aw)
+                            data["awards"] = aw
+                            save_json_fn(DIVISION_FILE, data, "Удалена награда")
+                            st.rerun()
+                    if st.button("💾 Сохранить", key=f"aw_save_{idx_aw}"):
+                        aw[idx_aw] = ea
+                        data["awards"] = aw
+                        save_json_fn(DIVISION_FILE, data, "Обновлена награда")
+                        st.success("Сохранено!")
+                        st.rerun()
+
+        with st.form("div_aw_add", clear_on_submit=True):
+            st.markdown("**Добавить награду:**")
+            n_aw = st.text_input("Текст награды", placeholder="Например: Орден Красного Знамени (1944)")
+            if st.form_submit_button("Добавить награду"):
+                if not n_aw.strip():
+                    st.error("Введите текст награды!")
+                else:
+                    data.setdefault("awards", []).append(n_aw.strip())
+                    save_json_fn(DIVISION_FILE, data, "Добавлена награда")
+                    st.success("Добавлено!")
+                    st.rerun()
+
+    # --- Командиры ---
     with st.expander("👤 Добавить командира", expanded=False):
         with st.form("div_cmd_form", clear_on_submit=True):
             c_name = st.text_input("ФИО командира")
@@ -721,10 +686,23 @@ def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix
                         "rank": c_rank.strip(),
                         "years": c_years.strip()
                     })
-                    save_json_fn(DIVISION_FILE, data, "Добавлен командир 378-й дивизии")
+                    save_json_fn(DIVISION_FILE, data, "Добавлен командир")
                     st.success("Командир добавлен!")
                     st.rerun()
 
+    if data.get("commanders"):
+        with st.expander("🗑️ Удалить командира", expanded=False):
+            for idx_cmd, cmd in enumerate(data["commanders"]):
+                c_n, c_d = st.columns([4, 1])
+                with c_n:
+                    st.caption(f"{cmd.get('name', '')} — {cmd.get('rank', '')} ({cmd.get('years', '')})")
+                with c_d:
+                    if st.button("🗑️", key=f"cmd_del_{idx_cmd}"):
+                        data["commanders"].pop(idx_cmd)
+                        save_json_fn(DIVISION_FILE, data, "Удалён командир")
+                        st.rerun()
+
+    # --- Герои ---
     with st.expander("⭐ Добавить героя дивизии", expanded=False):
         with st.form("div_hero_form", clear_on_submit=True):
             h_name = st.text_input("ФИО героя")
@@ -742,10 +720,87 @@ def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix
                         "description": h_desc.strip(),
                         "image": img_path
                     })
-                    save_json_fn(DIVISION_FILE, data, "Добавлен герой 378-й дивизии")
+                    save_json_fn(DIVISION_FILE, data, "Добавлен герой дивизии")
                     st.success("Герой добавлен!")
                     st.rerun()
 
+    if data.get("heroes"):
+        with st.expander("🗑️ Удалить героя", expanded=False):
+            for idx_h, hero in enumerate(data["heroes"]):
+                c_n, c_d = st.columns([4, 1])
+                with c_n:
+                    st.caption(hero.get("name", ""))
+                with c_d:
+                    if st.button("🗑️", key=f"hero_del_{idx_h}"):
+                        data["heroes"].pop(idx_h)
+                        save_json_fn(DIVISION_FILE, data, "Удалён герой")
+                        st.rerun()
+
+    # --- Памятные места ---
+    with st.expander("🕯️ Памятные места", expanded=False):
+        mem = data.get("memorials", [])
+        if not mem:
+            st.info("Памятных мест пока нет — добавьте через форму ниже.")
+        else:
+            for idx_mem, m in enumerate(mem):
+                with st.container(border=True):
+                    st.markdown(f"**{m.get('title', '')}**")
+                    st.caption(m.get("description", ""))
+                    if st.button("🗑️ Удалить", key=f"mem_del_{idx_mem}"):
+                        mem.pop(idx_mem)
+                        data["memorials"] = mem
+                        save_json_fn(DIVISION_FILE, data, "Удалено памятное место")
+                        st.rerun()
+
+        with st.form("div_mem_add", clear_on_submit=True):
+            st.markdown("**Добавить памятное место:**")
+            nm_title = st.text_input("Название", placeholder="Например: Мемориал в Великом Новгороде")
+            nm_desc = st.text_area("Описание", height=100)
+            nm_img = st.file_uploader("Фото", type=["jpg", "jpeg", "png"])
+            if st.form_submit_button("Добавить памятное место"):
+                if not nm_title.strip():
+                    st.error("Введите название!")
+                else:
+                    img_path = save_media_fn(nm_img, DIVISION_DIR) if nm_img else None
+                    data.setdefault("memorials", []).append({
+                        "title": nm_title.strip(),
+                        "description": nm_desc.strip(),
+                        "image": img_path
+                    })
+                    save_json_fn(DIVISION_FILE, data, "Добавлено памятное место")
+                    st.success("Добавлено!")
+                    st.rerun()
+
+    # --- Интересные факты ---
+    with st.expander("💡 Интересные факты", expanded=False):
+        facts = data.get("interesting_facts", [])
+        if not facts:
+            st.info("Фактов пока нет — добавьте через форму ниже.")
+        else:
+            for idx_f, fact in enumerate(facts):
+                c_f, c_d = st.columns([4, 1])
+                with c_f:
+                    st.caption(fact)
+                with c_d:
+                    if st.button("🗑️", key=f"fact_del_{idx_f}"):
+                        facts.pop(idx_f)
+                        data["interesting_facts"] = facts
+                        save_json_fn(DIVISION_FILE, data, "Удалён факт")
+                        st.rerun()
+
+        with st.form("div_fact_add", clear_on_submit=True):
+            st.markdown("**Добавить факт:**")
+            n_fact = st.text_area("Текст факта", height=80)
+            if st.form_submit_button("Добавить факт"):
+                if not n_fact.strip():
+                    st.error("Введите текст факта!")
+                else:
+                    data.setdefault("interesting_facts", []).append(n_fact.strip())
+                    save_json_fn(DIVISION_FILE, data, "Добавлен интересный факт")
+                    st.success("Добавлено!")
+                    st.rerun()
+
+    # --- Документы ---
     with st.expander("📄 Добавить документ", expanded=False):
         with st.form("div_doc_form", clear_on_submit=True):
             d_title = st.text_input("Название документа")
@@ -761,10 +816,23 @@ def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix
                         "description": d_desc.strip(),
                         "image": img_path
                     })
-                    save_json_fn(DIVISION_FILE, data, "Добавлен документ 378-й дивизии")
+                    save_json_fn(DIVISION_FILE, data, "Добавлен документ")
                     st.success("Документ добавлен!")
                     st.rerun()
 
+    if data.get("documents"):
+        with st.expander("🗑️ Удалить документ", expanded=False):
+            for idx_doc, d in enumerate(data["documents"]):
+                c_n, c_d = st.columns([4, 1])
+                with c_n:
+                    st.caption(d.get("title", ""))
+                with c_d:
+                    if st.button("🗑️", key=f"doc_del_{idx_doc}"):
+                        data["documents"].pop(idx_doc)
+                        save_json_fn(DIVISION_FILE, data, "Удалён документ")
+                        st.rerun()
+
+    # --- Галерея ---
     with st.expander("🖼️ Загрузить фото в галерею", expanded=False):
         with st.form("div_gallery_form", clear_on_submit=True):
             g_files = st.file_uploader(
@@ -782,3 +850,15 @@ def render_division_378(is_admin, load_json_fn, save_json_fn, save_media_fn, fix
                     save_json_fn(DIVISION_FILE, data, "Обновлена галерея 378-й дивизии")
                     st.success(f"Загружено фото: {len(g_files)}")
                     st.rerun()
+
+    if data.get("gallery"):
+        with st.expander("🗑️ Удалить фото из галереи", expanded=False):
+            for idx_g, path in enumerate(data["gallery"]):
+                c_n, c_d = st.columns([4, 1])
+                with c_n:
+                    st.caption(os.path.basename(path))
+                with c_d:
+                    if st.button("🗑️", key=f"gal_del_{idx_g}"):
+                        data["gallery"].pop(idx_g)
+                        save_json_fn(DIVISION_FILE, data, "Удалено фото из галереи")
+                        st.rerun()
