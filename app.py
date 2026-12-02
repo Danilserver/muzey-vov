@@ -20,6 +20,7 @@ except ImportError:
 
 from achinsk_sections import render_immortal_regiment
 from labels_generator import render_labels_generator
+from division_sections import render_division_378
 
 
 st.set_page_config(
@@ -50,6 +51,7 @@ os.makedirs(ALBUM_DIR, exist_ok=True)
 DEFAULT_MENU_ITEMS = [
     {"id": "museum", "label": "🖼️ Залы музея", "visible": True, "custom": False, "content": ""},
     {"id": "regiment", "label": "🎖️ Бессмертный полк школы № 11", "visible": True, "custom": False, "content": ""},
+    {"id": "division378", "label": "⭐ 378-я стрелковая дивизия", "visible": True, "custom": False, "content": ""},
     {"id": "quiz", "label": "🎯 Квиз: Герои Ачинска", "visible": True, "custom": False, "content": ""},
     {"id": "album", "label": "📸 Фотоальбом", "visible": True, "custom": False, "content": ""},
     {"id": "about", "label": "📖 О нас и отзывы", "visible": True, "custom": False, "content": ""}
@@ -412,7 +414,17 @@ album_photos = load_json(ALBUM_FILE, [])
 raw_menu_items = load_json(MENU_FILE, DEFAULT_MENU_ITEMS)
 menu_items = [m for m in raw_menu_items if m.get("id") != "achinsk_map"]
 if not menu_items:
-    menu_items = DEFAULT_MENU_ITEMS
+    menu_items = list(DEFAULT_MENU_ITEMS)
+
+# Миграция: добавляем раздел 378-й дивизии, если его ещё нет в menu_config.json
+if not any(m.get("id") == "division378" for m in menu_items):
+    menu_items.insert(2, {
+        "id": "division378",
+        "label": "⭐ 378-я стрелковая дивизия",
+        "visible": True,
+        "custom": False,
+        "content": ""
+    })
 
 with st.sidebar:
     st.markdown("### 🕯️ Акция «Свеча памяти»")
@@ -1167,7 +1179,6 @@ def show_admin_stats():
             st.success("Статистика сохранена в репозиторий GitHub!")
 
 
-# --- Горизонтальная навигация кнопками-пилюлями ---
 visible_menu = [m for m in menu_items if m.get("visible", True) or is_admin]
 if not visible_menu:
     visible_menu = [DEFAULT_MENU_ITEMS[0]]
@@ -1208,6 +1219,8 @@ if sec_id == "museum":
     show_museum()
 elif sec_id == "regiment":
     render_immortal_regiment(is_admin, load_json, save_json, save_media_and_sync, fix_path)
+elif sec_id == "division378":
+    render_division_378(is_admin, load_json, save_json, save_media_and_sync, fix_path)
 elif sec_id == "quiz":
     show_quiz()
 elif sec_id == "album":
