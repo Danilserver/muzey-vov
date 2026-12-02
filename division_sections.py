@@ -36,21 +36,56 @@ def _load_division(load_json_fn):
 
 
 def _build_route_map(points):
-    if not HAS_FOLIUM:
-        return None
-    if not points:
+    if not HAS_FOLIUM or not points:
         return None
 
     lats = [p["lat"] for p in points]
     lons = [p["lon"] for p in points]
     center = [sum(lats) / len(lats), sum(lons) / len(lons)]
 
+    # CartoDB Positron — чистый стиль без флагов и спорных территорий.
+    # attribution_control=False и control_scale=False убирают всё снизу.
     m = folium.Map(
         location=center,
         zoom_start=4,
-        tiles="OpenStreetMap",
-        control_scale=True
+        tiles="CartoDB positron",
+        control_scale=False,
+        attribution_control=False,
+        zoom_control=True,
+        min_zoom=3,
+        max_zoom=10
     )
+
+    vintage_css = """
+    <style>
+    .leaflet-tile-pane {
+        filter: sepia(55%) contrast(92%) brightness(98%) saturate(70%);
+    }
+    .leaflet-control-attribution { display: none !important; }
+    .leaflet-bottom.leaflet-right { display: none !important; }
+    .leaflet-popup-content-wrapper {
+        background: #FFFDF9;
+        border: 2px solid #8B1E24;
+        border-radius: 12px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    }
+    .leaflet-popup-tip {
+        background: #FFFDF9;
+        border-left: 2px solid #8B1E24;
+        border-bottom: 2px solid #8B1E24;
+    }
+    .leaflet-popup-content {
+        margin: 14px 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .leaflet-popup-close-button {
+        color: #8B1E24 !important;
+        font-size: 22px !important;
+        padding: 6px 8px 0 0 !important;
+    }
+    </style>
+    """
+    m.get_root().html.add_child(folium.Element(vintage_css))
 
     if len(points) >= 2:
         coords = [[p["lat"], p["lon"]] for p in points]
@@ -58,43 +93,71 @@ def _build_route_map(points):
             coords,
             color="#8B1E24",
             weight=3,
-            opacity=0.75,
-            dash_array="8, 6"
+            opacity=0.85,
+            dash_array="10, 6"
         ).add_to(m)
 
     for i, p in enumerate(points, start=1):
-        popup_html = (
-            f"<div style='font-family: sans-serif; min-width: 200px;'>"
-            f"<b style='color:#8B1E24;'>{p.get('date', '')}</b><br>"
-            f"<b>{p.get('title', '')}</b><br>"
-            f"<span style='color:#5C4D3C;'>{p.get('location', '')}</span>"
-            f"</div>"
-        )
+        popup_html = f"""
+        <div style="min-width: 260px; max-width: 340px;">
+            <div style="
+                color: #C59B27;
+                font-size: 12px;
+                font-weight: bold;
+                letter-spacing: 0.6px;
+                margin-bottom: 6px;
+                text-transform: uppercase;
+            ">{p.get('date', '')}</div>
+            <div style="
+                color: #2C0B0E;
+                font-size: 17px;
+                font-weight: bold;
+                font-family: Georgia, serif;
+                margin-bottom: 8px;
+                line-height: 1.3;
+            ">{p.get('title', '')}</div>
+            <div style="
+                color: #8B1E24;
+                font-size: 12.5px;
+                margin-bottom: 10px;
+                font-weight: 600;
+            ">📍 {p.get('location', '')}</div>
+            <div style="
+                color: #2B241E;
+                font-size: 13.5px;
+                line-height: 1.55;
+            ">{p.get('text', '')}</div>
+        </div>
+        """
+
         icon = folium.DivIcon(
             html=f"""
             <div style="
                 background: #8B1E24;
-                color: #FFFFFF;
-                border: 2px solid #C59B27;
+                color: #FDFBF7;
+                border: 3px solid #C59B27;
                 border-radius: 50%;
-                width: 30px;
-                height: 30px;
+                width: 36px;
+                height: 36px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 font-weight: bold;
-                font-family: sans-serif;
-                font-size: 14px;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+                font-family: Georgia, serif;
+                font-size: 16px;
+                box-shadow: 0 3px 10px rgba(0,0,0,0.55);
+                cursor: pointer;
+                transition: transform 0.15s ease;
             ">{i}</div>
             """,
-            icon_size=(30, 30),
-            icon_anchor=(15, 15)
+            icon_size=(36, 36),
+            icon_anchor=(18, 18)
         )
+
         folium.Marker(
             [p["lat"], p["lon"]],
-            popup=folium.Popup(popup_html, max_width=260),
-            tooltip=f"{i}. {p.get('title', '')}",
+            popup=folium.Popup(popup_html, max_width=380),
+            tooltip=f"⭐ {i}. {p.get('title', '')}",
             icon=icon
         ).add_to(m)
 
@@ -103,6 +166,10 @@ def _build_route_map(points):
 
 def _render_route_map(battle_path):
     st.markdown("### 🗺️ Карта боевого пути дивизии")
+    st.caption(
+        "Нажмите на маркер с номером — откроется информация о событии "
+        "(она также появится в блоке под картой)."
+    )
 
     points = [
         p for p in battle_path
@@ -131,11 +198,67 @@ def _render_route_map(battle_path):
         st.info("Не удалось построить карту.")
         return
 
-    st_folium(m, width=None, height=480, returned_objects=[])
+    try:
+        map_result = st_folium(
+            m,
+            width=None,
+            height=500,
+            returned_objects=["last_object_clicked"],
+            key="division_route_map"
+        )
+    except TypeError:
+        map_result = st_folium(
+            m,
+            width=None,
+            height=500,
+            returned_objects=["last_object_clicked"]
+        )
+
+    if "division_map_selected" not in st.session_state:
+        st.session_state["division_map_selected"] = None
+
+    if map_result and map_result.get("last_object_clicked"):
+        clicked = map_result["last_object_clicked"]
+        click_lat = clicked.get("lat")
+        click_lng = clicked.get("lng")
+        if click_lat is not None and click_lng is not None:
+            best_idx, best_dist = None, float("inf")
+            for idx, p in enumerate(points):
+                dist = (p["lat"] - click_lat) ** 2 + (p["lon"] - click_lng) ** 2
+                if dist < best_dist:
+                    best_dist = dist
+                    best_idx = idx
+            if best_idx is not None and best_dist < 0.001:
+                st.session_state["division_map_selected"] = best_idx
+
+    sel_idx = st.session_state.get("division_map_selected")
+    if sel_idx is not None and 0 <= sel_idx < len(points):
+        p = points[sel_idx]
+        with st.container(border=True):
+            top_left, top_right = st.columns([0.6, 5])
+            with top_left:
+                st.markdown(
+                    f"<div style='"
+                    f"background:#8B1E24;color:#FDFBF7;"
+                    f"border:3px solid #C59B27;border-radius:50%;"
+                    f"width:52px;height:52px;display:flex;align-items:center;"
+                    f"justify-content:center;font-size:22px;font-weight:bold;"
+                    f"font-family:Georgia,serif;"
+                    f"'>"
+                    f"{sel_idx + 1}"
+                    f"</div>",
+                    unsafe_allow_html=True
+                )
+            with top_right:
+                st.markdown(f"#### {p.get('title', '')}")
+                st.caption(f"📅 **{p.get('date', '')}**  •  📍 {p.get('location', '')}")
+            if p.get("text"):
+                st.write(p["text"])
+    else:
+        st.caption("ℹ️ Выберите маркер на карте, чтобы увидеть подробности в этом блоке.")
 
     st.caption(
-        "🔴 Маркеры с номерами — этапы боевого пути в хронологическом порядке. "
-        "Кликните на маркер, чтобы увидеть дату, место и описание этапа."
+        "🔴 Маркеры с номерами — этапы боевого пути в хронологическом порядке."
     )
 
 
