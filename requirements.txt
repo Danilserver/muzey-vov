@@ -3,4 +3,4 @@ pillow
 qrcode
 pandas
 folium
-streamlit-folium
+streamlit-folium>=0.15.0
