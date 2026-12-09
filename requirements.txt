@@ -1,4 +1,6 @@
 streamlit
-pandas
-Pillow
+pillow
 qrcode
+pandas
+folium
+streamlit-folium>=0.15.0
