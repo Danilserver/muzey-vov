@@ -27,15 +27,8 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-def _get_secret(key, default=""):
-    try:
-        return st.secrets.get(key, default)
-    except Exception:
-        return default
-
-ADMIN_LOGIN = _get_secret("ADMIN_LOGIN", "")
-ADMIN_PASSWORD = _get_secret("ADMIN_PASSWORD", "")
-ADMIN_CONFIGURED = bool(ADMIN_LOGIN and ADMIN_PASSWORD)
+ADMIN_LOGIN = "admin"
+ADMIN_PASSWORD = "1945"
 
 GITHUB_REPO = "Danilserver/muzey-vov"
 GITHUB_BRANCH = "main"
@@ -365,7 +358,10 @@ if "selected_exhibit_idx" not in st.session_state:
     st.session_state["selected_exhibit_idx"] = None
 
 if "item" in st.query_params:
-    st.session_state["selected_exhibit_idx"] = str(st.query_params["item"])
+    try:
+        st.session_state["selected_exhibit_idx"] = int(st.query_params["item"])
+    except ValueError:
+        pass
 
 if "quiz_idx" not in st.session_state:
     st.session_state["quiz_idx"] = 0
@@ -398,13 +394,6 @@ if "visit_counted" not in st.session_state:
             json.dump(stats, f, ensure_ascii=False, indent=4)
 
 exhibits = load_json(DATA_FILE, [])
-_needs_id_save = False
-for _i, _ex in enumerate(exhibits):
-    if not _ex.get("id"):
-        _ex["id"] = uuid.uuid4().hex[:8]
-        _needs_id_save = True
-if _needs_id_save:
-    save_json(DATA_FILE, exhibits, "Добавлены стабильные ID карточек экспонатов")
 album_photos = load_json(ALBUM_FILE, [])
 raw_menu_items = load_json(MENU_FILE, DEFAULT_MENU_ITEMS)
 menu_items = [m for m in raw_menu_items if m.get("id") != "achinsk_map"]
@@ -414,20 +403,24 @@ if not menu_items:
 with st.sidebar:
     st.markdown("### 🕯️ Акция «Свеча памяти»")
     st.write(f"Зажжено свечей в память о героях-земляках: **{stats['candles']}**")
-    if st.session_state["candle_lit"]:
+    if not st.session_state["candle_lit"]:
+        if st.button("🕯️ Зажечь свечу памяти", key="sb_candle", use_container_width=True):
+            stats["candles"] += 1
+            save_json(STATS_FILE, stats, "Зажжена свеча памяти")
+            st.session_state["candle_lit"] = True
+            st.rerun()
+    else:
         st.success("Ваша свеча памяти горит. Спасибо!")
 
     st.divider()
     st.markdown("### 🔐 Кабинет хранителя")
     if not st.session_state["is_admin"]:
-        if not ADMIN_CONFIGURED:
-            st.warning("⚠️ Вход администратора не настроен: добавьте ADMIN_LOGIN и ADMIN_PASSWORD в Secrets.")
         with st.form("sidebar_login_form"):
             login_input = st.text_input("Логин")
             password_input = st.text_input("Пароль", type="password")
             login_btn = st.form_submit_button("Войти", use_container_width=True)
             if login_btn:
-                if ADMIN_CONFIGURED and login_input.strip() == ADMIN_LOGIN and password_input.strip() == ADMIN_PASSWORD:
+                if login_input.strip() == ADMIN_LOGIN and password_input.strip() == ADMIN_PASSWORD:
                     st.session_state["is_admin"] = True
                     st.session_state["show_login_box"] = False
                     st.rerun()
@@ -481,7 +474,7 @@ if st.session_state["show_login_box"] and not is_admin:
                 st.write("")
                 m_submit = st.form_submit_button("Войти", use_container_width=True)
             if m_submit:
-                if ADMIN_CONFIGURED and m_login.strip() == ADMIN_LOGIN and m_pass.strip() == ADMIN_PASSWORD:
+                if m_login.strip() == ADMIN_LOGIN and m_pass.strip() == ADMIN_PASSWORD:
                     st.session_state["is_admin"] = True
                     st.session_state["show_login_box"] = False
                     st.rerun()
@@ -529,21 +522,7 @@ ALBUM_ALBUMS = [
     "Торжественные мероприятия и перезахоронения"
 ]
 
-def find_exhibit_index(exhibit_id):
-    if exhibit_id is None:
-        return -1
-    for _i, _it in enumerate(exhibits):
-        if str(_it.get("id", _i)) == str(exhibit_id):
-            return _i
-    s = str(exhibit_id)
-    if s.isdigit():
-        _i = int(s)
-        if 0 <= _i < len(exhibits):
-            return _i
-    return -1
-
-def show_exhibit_detail(exhibit_id):
-    orig_idx = find_exhibit_index(exhibit_id)
+def show_exhibit_detail(orig_idx):
     if orig_idx < 0 or orig_idx >= len(exhibits):
         st.session_state["selected_exhibit_idx"] = None
         st.query_params.clear()
@@ -553,7 +532,7 @@ def show_exhibit_detail(exhibit_id):
     item = exhibits[orig_idx]
     is_hero = (item.get("category") == HEROES_CATEGORY)
 
-    view_key = f"viewed_ex_{exhibit_id}"
+    view_key = f"viewed_ex_{orig_idx}"
     if view_key not in st.session_state:
         st.session_state[view_key] = True
         title_key = item.get("title", f"Экспонат #{orig_idx}")
@@ -625,7 +604,7 @@ def show_exhibit_detail(exhibit_id):
 
         if is_admin:
             st.divider()
-            item_url = f"{SITE_URL}?item={exhibit_id}"
+            item_url = f"{SITE_URL}?item={orig_idx}"
             qr_png = generate_qr_png(item_url)
             q_c1, q_c2 = st.columns([1, 2.5])
             with q_c1:
@@ -718,18 +697,12 @@ def show_museum():
         if cat_match and text_match:
             filtered_exhibits.append((idx, item))
 
-    st.caption(f"Найдено записей: **{len(filtered_exhibits)}**")
+    st.caption(f"Показано записей: **{len(filtered_exhibits)}**")
 
     if not filtered_exhibits:
         st.info("По вашему запросу записей не найдено. Попробуйте выбрать другой зал или изменить текст поиска.")
     else:
-        _filter_sig = f"{selected_cat}|{search_query.strip()}"
-        if st.session_state.get("museum_filter_sig") != _filter_sig:
-            st.session_state["museum_filter_sig"] = _filter_sig
-            st.session_state["museum_page_size"] = 8
-        _page_size = st.session_state.get("museum_page_size", 8)
-        _visible = list(reversed(filtered_exhibits))[:_page_size]
-        for orig_idx, item in _visible:
+        for orig_idx, item in reversed(filtered_exhibits):
             is_hero = (item.get("category") == HEROES_CATEGORY)
             with st.container(border=True):
                 col1, col2 = st.columns([1, 1.5])
@@ -760,7 +733,7 @@ def show_museum():
                     btn_c1, btn_c2 = st.columns([1.3, 1])
                     with btn_c1:
                         if st.button(btn_label, key=f"open_det_{orig_idx}", use_container_width=True):
-                            st.session_state["selected_exhibit_idx"] = item.get("id", orig_idx)
+                            st.session_state["selected_exhibit_idx"] = orig_idx
                             st.rerun()
                     if is_admin:
                         with btn_c2:
@@ -769,13 +742,6 @@ def show_museum():
                                 exhibits.pop(orig_idx)
                                 save_json(DATA_FILE, exhibits, f"Удалена карточка: {removed_title}")
                                 st.rerun()
-
-        if len(filtered_exhibits) > _page_size:
-            st.write("")
-            _left = len(filtered_exhibits) - _page_size
-            if st.button(f"📚 Показать ещё ({min(8, _left)} из оставшихся {_left})", key="show_more_exhibits", use_container_width=True):
-                st.session_state["museum_page_size"] = _page_size + 8
-                st.rerun()
 
 def show_quiz():
     st.subheader("🎯 Патриотический квиз «Правнуки Победы: Бессмертие подвига»")
@@ -786,22 +752,6 @@ def show_quiz():
         return
 
     total_q = len(QUIZ_QUESTIONS)
-
-    quiz_answers = None
-    try:
-        quiz_answers = list(st.secrets.get("QUIZ_ANSWERS", []))
-    except Exception:
-        quiz_answers = None
-
-    def get_quiz_answer(i, qd):
-        if quiz_answers and len(quiz_answers) == total_q:
-            return quiz_answers[i]
-        return qd.get("answer", "")
-
-    if not any(get_quiz_answer(i, q) for i, q in enumerate(QUIZ_QUESTIONS)):
-        st.warning("⚠️ Ответы квиза не настроены. Добавьте список QUIZ_ANSWERS в Secrets Streamlit Cloud (шаблон — в secrets.toml.example).")
-        return
-
     curr = st.session_state["quiz_idx"]
 
     if curr >= total_q:
@@ -866,7 +816,7 @@ def show_quiz():
                     if st.button(opt_text, key=f"q_{curr}_opt_{i}", use_container_width=True):
                         st.session_state["quiz_answered"] = True
                         st.session_state["quiz_selected_opt"] = opt_text
-                        if opt_text == get_quiz_answer(curr, q_data):
+                        if opt_text == q_data["answer"]:
                             st.session_state["quiz_score"] += 1
                             st.session_state["quiz_last_correct"] = True
                         else:
@@ -876,7 +826,7 @@ def show_quiz():
             if st.session_state["quiz_last_correct"]:
                 st.success(f"✅ **Верно!** Ваш ответ: *{st.session_state['quiz_selected_opt']}* (+1 звезда)")
             else:
-                st.error(f"❌ **Неверно.** Вы выбрали: *{st.session_state['quiz_selected_opt']}*. Правильный ответ: **{get_quiz_answer(curr, q_data)}**")
+                st.error(f"❌ **Неверно.** Вы выбрали: *{st.session_state['quiz_selected_opt']}*. Правильный ответ: **{q_data['answer']}**")
             
             st.info(f"📜 **Историческая справка:** {q_data['info']}")
             
@@ -974,49 +924,23 @@ def show_about_and_guestbook():
                 stats["guestbook"].append({
                     "name": g_name.strip(),
                     "message": g_msg.strip(),
-                    "date": datetime.now().strftime("%d.%m.%Y"),
-                    "approved": is_admin
+                    "date": datetime.now().strftime("%d.%m.%Y")
                 })
                 save_json(STATS_FILE, stats, "Новый отзыв в книге отзывов")
-                if is_admin:
-                    st.success("Запись опубликована в Книге отзывов.")
-                else:
-                    st.success("Спасибо! Ваша запись отправлена на проверку хранителем музея и появится после модерации.")
+                st.success("Спасибо! Ваша запись добавлена в Книгу отзывов музея.")
                 st.rerun()
             else:
                 st.warning("Пожалуйста, заполните имя и текст сообщения.")
 
-    approved_gb = [e for e in stats["guestbook"] if e.get("approved", False)]
-    pending_gb = [e for e in stats["guestbook"] if not e.get("approved", False)]
-
-    if is_admin and pending_gb:
-        st.warning(f"📬 Новых отзывов на модерации: **{len(pending_gb)}**")
-        for entry in pending_gb:
-            real_idx = stats["guestbook"].index(entry)
-            with st.container(border=True):
-                st.markdown(f"**{entry['name']}** • *{entry.get('date', '')}*")
-                st.write(entry["message"])
-                b_ap, b_de = st.columns(2)
-                with b_ap:
-                    if st.button("✅ Опубликовать", key=f"ap_gb_{real_idx}", use_container_width=True):
-                        stats["guestbook"][real_idx]["approved"] = True
-                        save_json(STATS_FILE, stats, "Опубликован отзыв из книги отзывов")
-                        st.rerun()
-                with b_de:
-                    if st.button("🗑️ Удалить", key=f"rej_gb_{real_idx}", use_container_width=True):
-                        stats["guestbook"].pop(real_idx)
-                        save_json(STATS_FILE, stats, "Удалён отзыв на модерации")
-                        st.rerun()
-
-    if not approved_gb:
+    if not stats["guestbook"]:
         st.info("В Книге отзывов пока нет записей. Станьте первым!")
     else:
-        for entry in reversed(approved_gb):
+        for idx_g, entry in enumerate(reversed(stats["guestbook"])):
             with st.container(border=True):
                 st.markdown(f"**{entry['name']}** • *{entry['date']}*")
                 st.write(entry["message"])
                 if is_admin:
-                    real_idx = stats["guestbook"].index(entry)
+                    real_idx = len(stats["guestbook"]) - 1 - idx_g
                     if st.button("🗑️ Удалить отзыв", key=f"del_gb_{real_idx}"):
                         stats["guestbook"].pop(real_idx)
                         save_json(STATS_FILE, stats, "Удалён отзыв")
@@ -1117,7 +1041,6 @@ def show_admin_panel():
                 else:
                     with st.spinner("Сжимаем фото и сохраняем карточку в архив..."):
                         new_item = {
-                            "id": uuid.uuid4().hex[:8],
                             "title": title,
                             "category": category,
                             "description": description,
