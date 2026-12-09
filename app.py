@@ -19,9 +19,6 @@ except ImportError:
     QUIZ_QUESTIONS = []
 
 from achinsk_sections import render_immortal_regiment
-from labels_generator import render_labels_generator
-from division_sections import render_division_378
-
 
 st.set_page_config(
     page_title="Виртуальный музей поискового отряда им. Ф.А. Колтыги",
@@ -30,8 +27,15 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-ADMIN_LOGIN = "admin"
-ADMIN_PASSWORD = "1945"
+def _get_secret(key, default=""):
+    try:
+        return st.secrets.get(key, default)
+    except Exception:
+        return default
+
+ADMIN_LOGIN = _get_secret("ADMIN_LOGIN", "")
+ADMIN_PASSWORD = _get_secret("ADMIN_PASSWORD", "")
+ADMIN_CONFIGURED = bool(ADMIN_LOGIN and ADMIN_PASSWORD)
 
 GITHUB_REPO = "Danilserver/muzey-vov"
 GITHUB_BRANCH = "main"
@@ -51,7 +55,6 @@ os.makedirs(ALBUM_DIR, exist_ok=True)
 DEFAULT_MENU_ITEMS = [
     {"id": "museum", "label": "🖼️ Залы музея", "visible": True, "custom": False, "content": ""},
     {"id": "regiment", "label": "🎖️ Бессмертный полк школы № 11", "visible": True, "custom": False, "content": ""},
-    {"id": "division378", "label": "⭐ 378-я стрелковая дивизия", "visible": True, "custom": False, "content": ""},
     {"id": "quiz", "label": "🎯 Квиз: Герои Ачинска", "visible": True, "custom": False, "content": ""},
     {"id": "album", "label": "📸 Фотоальбом", "visible": True, "custom": False, "content": ""},
     {"id": "about", "label": "📖 О нас и отзывы", "visible": True, "custom": False, "content": ""}
@@ -153,6 +156,7 @@ st.markdown("""
         color: #2B241E !important;
         max-width: 72ch;
     }
+    /* Улучшенные кнопки-пилюли горизонтального меню (st.pills) */
     div[data-testid="stPills"] {
         background-color: #F2ECE1;
         border: 1px solid #DFD3BC;
@@ -195,13 +199,11 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-
 def get_github_token():
     try:
         return st.secrets.get("GITHUB_TOKEN", None)
     except Exception:
         return None
-
 
 def github_push_file(local_path, repo_path, commit_msg="Автообновление архива музея"):
     token = get_github_token()
@@ -249,7 +251,6 @@ def github_push_file(local_path, repo_path, commit_msg="Автообновлен
         st.warning(f"⚠️ Ошибка сохранения на GitHub: {e}")
         return False
 
-
 def save_media_and_sync(uploaded_file, target_dir):
     ext = os.path.splitext(uploaded_file.name)[1].lower()
     unique_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -269,7 +270,6 @@ def save_media_and_sync(uploaded_file, target_dir):
     github_push_file(file_path, file_path, f"Добавлен файл {os.path.basename(file_path)}")
     return file_path
 
-
 def save_custom_logo(uploaded_logo):
     img = Image.open(uploaded_logo)
     if img.mode != "RGBA":
@@ -278,19 +278,16 @@ def save_custom_logo(uploaded_logo):
     img.save(CUSTOM_LOGO_PATH, format="PNG", optimize=True)
     return github_push_file(CUSTOM_LOGO_PATH, CUSTOM_LOGO_PATH, "Обновлена эмблема музея")
 
-
 def load_json(file_path, default_val):
     if os.path.exists(file_path):
         with open(file_path, "r", encoding="utf-8") as f:
             return json.load(f)
     return default_val
 
-
 def save_json(file_path, data, sync_msg="Обновление данных музея"):
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
     return github_push_file(file_path, file_path, sync_msg)
-
 
 def fix_path(path, fallback_dir=MEDIA_DIR):
     if not path:
@@ -303,7 +300,6 @@ def fix_path(path, fallback_dir=MEDIA_DIR):
         return alt_path
     return None
 
-
 def generate_qr_png(url_str):
     qr = qrcode.QRCode(version=1, box_size=10, border=2)
     qr.add_data(url_str)
@@ -312,7 +308,6 @@ def generate_qr_png(url_str):
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
-
 
 def format_museum_text(raw_text):
     if not raw_text:
@@ -329,7 +324,6 @@ def format_museum_text(raw_text):
         formatted = formatted.replace(kw, f"**{kw}**")
     return formatted
 
-
 def get_logo_html():
     custom_logo = fix_path(CUSTOM_LOGO_PATH, MEDIA_DIR) or fix_path("logo.png", MEDIA_DIR)
     if custom_logo:
@@ -337,7 +331,6 @@ def get_logo_html():
             b64 = base64.b64encode(f.read()).decode("utf-8")
         return f'<img src="data:image/png;base64,{b64}" alt="Эмблема отряда" style="width: 88px; height: 88px; border-radius: 50%; border: 2px solid #C59B27; box-shadow: 0 3px 10px rgba(0,0,0,0.35); flex-shrink: 0; object-fit: cover;">'
     return '<div style="width: 82px; height: 82px; border-radius: 50%; border: 2px solid #C59B27; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-size: 38px; flex-shrink: 0;">🎖️</div>'
-
 
 def find_hero_portrait(keyword, exhibits_list):
     if not keyword:
@@ -349,7 +342,6 @@ def find_hero_portrait(keyword, exhibits_list):
             if img:
                 return img
     return None
-
 
 def render_3d_viewer(glb_path):
     with open(glb_path, "rb") as f:
@@ -363,7 +355,6 @@ def render_3d_viewer(glb_path):
     )
     components.html(html_code, height=445)
 
-
 if "is_admin" not in st.session_state:
     st.session_state["is_admin"] = False
 if "candle_lit" not in st.session_state:
@@ -374,10 +365,7 @@ if "selected_exhibit_idx" not in st.session_state:
     st.session_state["selected_exhibit_idx"] = None
 
 if "item" in st.query_params:
-    try:
-        st.session_state["selected_exhibit_idx"] = int(st.query_params["item"])
-    except ValueError:
-        pass
+    st.session_state["selected_exhibit_idx"] = str(st.query_params["item"])
 
 if "quiz_idx" not in st.session_state:
     st.session_state["quiz_idx"] = 0
@@ -410,43 +398,36 @@ if "visit_counted" not in st.session_state:
             json.dump(stats, f, ensure_ascii=False, indent=4)
 
 exhibits = load_json(DATA_FILE, [])
+_needs_id_save = False
+for _i, _ex in enumerate(exhibits):
+    if not _ex.get("id"):
+        _ex["id"] = uuid.uuid4().hex[:8]
+        _needs_id_save = True
+if _needs_id_save:
+    save_json(DATA_FILE, exhibits, "Добавлены стабильные ID карточек экспонатов")
 album_photos = load_json(ALBUM_FILE, [])
 raw_menu_items = load_json(MENU_FILE, DEFAULT_MENU_ITEMS)
 menu_items = [m for m in raw_menu_items if m.get("id") != "achinsk_map"]
 if not menu_items:
-    menu_items = list(DEFAULT_MENU_ITEMS)
-
-# Миграция: добавляем раздел 378-й дивизии, если его ещё нет в menu_config.json
-if not any(m.get("id") == "division378" for m in menu_items):
-    menu_items.insert(2, {
-        "id": "division378",
-        "label": "⭐ 378-я стрелковая дивизия",
-        "visible": True,
-        "custom": False,
-        "content": ""
-    })
+    menu_items = DEFAULT_MENU_ITEMS
 
 with st.sidebar:
     st.markdown("### 🕯️ Акция «Свеча памяти»")
     st.write(f"Зажжено свечей в память о героях-земляках: **{stats['candles']}**")
-    if not st.session_state["candle_lit"]:
-        if st.button("🕯️ Зажечь свечу памяти", key="sb_candle", use_container_width=True):
-            stats["candles"] += 1
-            save_json(STATS_FILE, stats, "Зажжена свеча памяти")
-            st.session_state["candle_lit"] = True
-            st.rerun()
-    else:
+    if st.session_state["candle_lit"]:
         st.success("Ваша свеча памяти горит. Спасибо!")
 
     st.divider()
     st.markdown("### 🔐 Кабинет хранителя")
     if not st.session_state["is_admin"]:
+        if not ADMIN_CONFIGURED:
+            st.warning("⚠️ Вход администратора не настроен: добавьте ADMIN_LOGIN и ADMIN_PASSWORD в Secrets.")
         with st.form("sidebar_login_form"):
             login_input = st.text_input("Логин")
             password_input = st.text_input("Пароль", type="password")
             login_btn = st.form_submit_button("Войти", use_container_width=True)
             if login_btn:
-                if login_input.strip() == ADMIN_LOGIN and password_input.strip() == ADMIN_PASSWORD:
+                if ADMIN_CONFIGURED and login_input.strip() == ADMIN_LOGIN and password_input.strip() == ADMIN_PASSWORD:
                     st.session_state["is_admin"] = True
                     st.session_state["show_login_box"] = False
                     st.rerun()
@@ -500,7 +481,7 @@ if st.session_state["show_login_box"] and not is_admin:
                 st.write("")
                 m_submit = st.form_submit_button("Войти", use_container_width=True)
             if m_submit:
-                if m_login.strip() == ADMIN_LOGIN and m_pass.strip() == ADMIN_PASSWORD:
+                if ADMIN_CONFIGURED and m_login.strip() == ADMIN_LOGIN and m_pass.strip() == ADMIN_PASSWORD:
                     st.session_state["is_admin"] = True
                     st.session_state["show_login_box"] = False
                     st.rerun()
@@ -548,8 +529,21 @@ ALBUM_ALBUMS = [
     "Торжественные мероприятия и перезахоронения"
 ]
 
+def find_exhibit_index(exhibit_id):
+    if exhibit_id is None:
+        return -1
+    for _i, _it in enumerate(exhibits):
+        if str(_it.get("id", _i)) == str(exhibit_id):
+            return _i
+    s = str(exhibit_id)
+    if s.isdigit():
+        _i = int(s)
+        if 0 <= _i < len(exhibits):
+            return _i
+    return -1
 
-def show_exhibit_detail(orig_idx):
+def show_exhibit_detail(exhibit_id):
+    orig_idx = find_exhibit_index(exhibit_id)
     if orig_idx < 0 or orig_idx >= len(exhibits):
         st.session_state["selected_exhibit_idx"] = None
         st.query_params.clear()
@@ -559,7 +553,7 @@ def show_exhibit_detail(orig_idx):
     item = exhibits[orig_idx]
     is_hero = (item.get("category") == HEROES_CATEGORY)
 
-    view_key = f"viewed_ex_{orig_idx}"
+    view_key = f"viewed_ex_{exhibit_id}"
     if view_key not in st.session_state:
         st.session_state[view_key] = True
         title_key = item.get("title", f"Экспонат #{orig_idx}")
@@ -631,7 +625,7 @@ def show_exhibit_detail(orig_idx):
 
         if is_admin:
             st.divider()
-            item_url = f"{SITE_URL}?item={orig_idx}"
+            item_url = f"{SITE_URL}?item={exhibit_id}"
             qr_png = generate_qr_png(item_url)
             q_c1, q_c2 = st.columns([1, 2.5])
             with q_c1:
@@ -700,7 +694,6 @@ def show_exhibit_detail(orig_idx):
                         save_json(DATA_FILE, exhibits, f"Очищены доп. фото: {item['title']}")
                         st.rerun()
 
-
 def show_museum():
     if st.session_state["selected_exhibit_idx"] is not None:
         show_exhibit_detail(st.session_state["selected_exhibit_idx"])
@@ -725,12 +718,18 @@ def show_museum():
         if cat_match and text_match:
             filtered_exhibits.append((idx, item))
 
-    st.caption(f"Показано записей: **{len(filtered_exhibits)}**")
+    st.caption(f"Найдено записей: **{len(filtered_exhibits)}**")
 
     if not filtered_exhibits:
         st.info("По вашему запросу записей не найдено. Попробуйте выбрать другой зал или изменить текст поиска.")
     else:
-        for orig_idx, item in reversed(filtered_exhibits):
+        _filter_sig = f"{selected_cat}|{search_query.strip()}"
+        if st.session_state.get("museum_filter_sig") != _filter_sig:
+            st.session_state["museum_filter_sig"] = _filter_sig
+            st.session_state["museum_page_size"] = 8
+        _page_size = st.session_state.get("museum_page_size", 8)
+        _visible = list(reversed(filtered_exhibits))[:_page_size]
+        for orig_idx, item in _visible:
             is_hero = (item.get("category") == HEROES_CATEGORY)
             with st.container(border=True):
                 col1, col2 = st.columns([1, 1.5])
@@ -761,7 +760,7 @@ def show_museum():
                     btn_c1, btn_c2 = st.columns([1.3, 1])
                     with btn_c1:
                         if st.button(btn_label, key=f"open_det_{orig_idx}", use_container_width=True):
-                            st.session_state["selected_exhibit_idx"] = orig_idx
+                            st.session_state["selected_exhibit_idx"] = item.get("id", orig_idx)
                             st.rerun()
                     if is_admin:
                         with btn_c2:
@@ -771,6 +770,12 @@ def show_museum():
                                 save_json(DATA_FILE, exhibits, f"Удалена карточка: {removed_title}")
                                 st.rerun()
 
+        if len(filtered_exhibits) > _page_size:
+            st.write("")
+            _left = len(filtered_exhibits) - _page_size
+            if st.button(f"📚 Показать ещё ({min(8, _left)} из оставшихся {_left})", key="show_more_exhibits", use_container_width=True):
+                st.session_state["museum_page_size"] = _page_size + 8
+                st.rerun()
 
 def show_quiz():
     st.subheader("🎯 Патриотический квиз «Правнуки Победы: Бессмертие подвига»")
@@ -781,6 +786,22 @@ def show_quiz():
         return
 
     total_q = len(QUIZ_QUESTIONS)
+
+    quiz_answers = None
+    try:
+        quiz_answers = list(st.secrets.get("QUIZ_ANSWERS", []))
+    except Exception:
+        quiz_answers = None
+
+    def get_quiz_answer(i, qd):
+        if quiz_answers and len(quiz_answers) == total_q:
+            return quiz_answers[i]
+        return qd.get("answer", "")
+
+    if not any(get_quiz_answer(i, q) for i, q in enumerate(QUIZ_QUESTIONS)):
+        st.warning("⚠️ Ответы квиза не настроены. Добавьте список QUIZ_ANSWERS в Secrets Streamlit Cloud (шаблон — в secrets.toml.example).")
+        return
+
     curr = st.session_state["quiz_idx"]
 
     if curr >= total_q:
@@ -802,7 +823,7 @@ def show_quiz():
                 st.info("🎖️ **Звание: Достойный правнук Победы!** Отличный результат, вы хорошо знакомы с историей родного края.")
             else:
                 st.warning("📖 **Звание: Юный исследователь!** Рекомендуем заглянуть в зал «Герои Советского Союза г. Ачинск» и попробовать снова.")
-
+            
             if st.button("🔄 Пройти квиз заново", key="restart_quiz"):
                 st.session_state["quiz_idx"] = 0
                 st.session_state["quiz_score"] = 0
@@ -839,13 +860,13 @@ def show_quiz():
             opt_cols1 = st.columns(2)
             opt_cols2 = st.columns(2)
             all_cols = [opt_cols1[0], opt_cols1[1], opt_cols2[0], opt_cols2[1]]
-
+            
             for i, opt_text in enumerate(q_data["options"]):
                 with all_cols[i]:
                     if st.button(opt_text, key=f"q_{curr}_opt_{i}", use_container_width=True):
                         st.session_state["quiz_answered"] = True
                         st.session_state["quiz_selected_opt"] = opt_text
-                        if opt_text == q_data["answer"]:
+                        if opt_text == get_quiz_answer(curr, q_data):
                             st.session_state["quiz_score"] += 1
                             st.session_state["quiz_last_correct"] = True
                         else:
@@ -855,10 +876,10 @@ def show_quiz():
             if st.session_state["quiz_last_correct"]:
                 st.success(f"✅ **Верно!** Ваш ответ: *{st.session_state['quiz_selected_opt']}* (+1 звезда)")
             else:
-                st.error(f"❌ **Неверно.** Вы выбрали: *{st.session_state['quiz_selected_opt']}*. Правильный ответ: **{q_data['answer']}**")
-
+                st.error(f"❌ **Неверно.** Вы выбрали: *{st.session_state['quiz_selected_opt']}*. Правильный ответ: **{get_quiz_answer(curr, q_data)}**")
+            
             st.info(f"📜 **Историческая справка:** {q_data['info']}")
-
+            
             btn_label = "Следующий вопрос ➡️" if curr + 1 < total_q else "Посмотреть итоги 🏆"
             if st.button(btn_label, key=f"next_q_{curr}"):
                 st.session_state["quiz_idx"] += 1
@@ -866,7 +887,6 @@ def show_quiz():
                 st.session_state["quiz_last_correct"] = None
                 st.session_state["quiz_selected_opt"] = None
                 st.rerun()
-
 
 def show_photo_album():
     st.subheader("📸 Фотоальбом поискового отряда имени Ф.А. Колтыги")
@@ -901,7 +921,7 @@ def show_photo_album():
                         st.rerun()
 
     selected_album = st.selectbox("📂 Фильтр по разделам фотоальбома:", ["Все фотографии"] + ALBUM_ALBUMS)
-
+    
     filtered_photos = [
         (i, p) for i, p in enumerate(album_photos)
         if selected_album == "Все фотографии" or p.get("album") == selected_album
@@ -930,7 +950,6 @@ def show_photo_album():
                                     save_json(ALBUM_FILE, album_photos, "Удалено фото из альбома")
                                     st.rerun()
 
-
 def show_about_and_guestbook():
     with st.container(border=True):
         st.subheader("🔎 О поисковом отряде имени Героя Советского Союза Ф.А. Колтыги")
@@ -955,33 +974,56 @@ def show_about_and_guestbook():
                 stats["guestbook"].append({
                     "name": g_name.strip(),
                     "message": g_msg.strip(),
-                    "date": datetime.now().strftime("%d.%m.%Y")
+                    "date": datetime.now().strftime("%d.%m.%Y"),
+                    "approved": is_admin
                 })
                 save_json(STATS_FILE, stats, "Новый отзыв в книге отзывов")
-                st.success("Спасибо! Ваша запись добавлена в Книгу отзывов музея.")
+                if is_admin:
+                    st.success("Запись опубликована в Книге отзывов.")
+                else:
+                    st.success("Спасибо! Ваша запись отправлена на проверку хранителем музея и появится после модерации.")
                 st.rerun()
             else:
                 st.warning("Пожалуйста, заполните имя и текст сообщения.")
 
-    if not stats["guestbook"]:
+    approved_gb = [e for e in stats["guestbook"] if e.get("approved", False)]
+    pending_gb = [e for e in stats["guestbook"] if not e.get("approved", False)]
+
+    if is_admin and pending_gb:
+        st.warning(f"📬 Новых отзывов на модерации: **{len(pending_gb)}**")
+        for entry in pending_gb:
+            real_idx = stats["guestbook"].index(entry)
+            with st.container(border=True):
+                st.markdown(f"**{entry['name']}** • *{entry.get('date', '')}*")
+                st.write(entry["message"])
+                b_ap, b_de = st.columns(2)
+                with b_ap:
+                    if st.button("✅ Опубликовать", key=f"ap_gb_{real_idx}", use_container_width=True):
+                        stats["guestbook"][real_idx]["approved"] = True
+                        save_json(STATS_FILE, stats, "Опубликован отзыв из книги отзывов")
+                        st.rerun()
+                with b_de:
+                    if st.button("🗑️ Удалить", key=f"rej_gb_{real_idx}", use_container_width=True):
+                        stats["guestbook"].pop(real_idx)
+                        save_json(STATS_FILE, stats, "Удалён отзыв на модерации")
+                        st.rerun()
+
+    if not approved_gb:
         st.info("В Книге отзывов пока нет записей. Станьте первым!")
     else:
-        for idx_g, entry in enumerate(reversed(stats["guestbook"])):
+        for entry in reversed(approved_gb):
             with st.container(border=True):
                 st.markdown(f"**{entry['name']}** • *{entry['date']}*")
                 st.write(entry["message"])
                 if is_admin:
-                    real_idx = len(stats["guestbook"]) - 1 - idx_g
+                    real_idx = stats["guestbook"].index(entry)
                     if st.button("🗑️ Удалить отзыв", key=f"del_gb_{real_idx}"):
                         stats["guestbook"].pop(real_idx)
                         save_json(STATS_FILE, stats, "Удалён отзыв")
                         st.rerun()
 
-
 def show_admin_panel():
     st.subheader("⚙️ Управление сайтом, меню и архивом")
-    with st.expander("🖨️ Печать музейных этикеток с QR-кодами для витрин (PDF)", expanded=False):
-        render_labels_generator(exhibits, SITE_URL)
 
     with st.expander("🧭 Настройка пунктов меню сайта (переименовать, скрыть, добавить свой раздел)", expanded=True):
         st.caption("Здесь вы можете изменить названия разделов, временно скрыть любой пункт от посетителей или создать новую страницу с текстом.")
@@ -1060,21 +1102,22 @@ def show_admin_panel():
             category = st.selectbox("Выберите зал / раздел музея", CATEGORIES)
             description = st.text_area("Основное описание (подвиг, награды / историческая справка) *")
             full_story = st.text_area("Подробная биография / расширенная история (откроется при нажатии)")
-
+            
             img_file = st.file_uploader("Главное фото / портрет (JPG, PNG)", type=["jpg", "jpeg", "png"])
             extra_files = st.file_uploader("Дополнительные фото и документы (можно выбрать несколько)", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
             model_file = st.file_uploader("3D-модель оцифрованного экспоната (формат .glb)", type=["glb"])
             vid_file = st.file_uploader("Видеохроника или видеорассказ (MP4)", type=["mp4", "mov"])
             aud_file = st.file_uploader("Аудиогид (запись голоса, MP3, WAV)", type=["mp3", "wav"])
-
+            
             submitted = st.form_submit_button("Сохранить в архив музея")
-
+            
             if submitted:
                 if not title or not description:
                     st.error("Заполните название и основное описание!")
                 else:
                     with st.spinner("Сжимаем фото и сохраняем карточку в архив..."):
                         new_item = {
+                            "id": uuid.uuid4().hex[:8],
                             "title": title,
                             "category": category,
                             "description": description,
@@ -1088,16 +1131,15 @@ def show_admin_panel():
                         for file_obj, key in [(img_file, "image"), (model_file, "model_3d"), (vid_file, "video"), (aud_file, "audio")]:
                             if file_obj is not None:
                                 new_item[key] = save_media_and_sync(file_obj, MEDIA_DIR)
-
+                        
                         if extra_files:
                             for ex_f in extra_files:
                                 ex_path = save_media_and_sync(ex_f, MEDIA_DIR)
                                 new_item["extra_images"].append(ex_path)
-
+                        
                         exhibits.append(new_item)
                         save_json(DATA_FILE, exhibits, f"Добавлена карточка: {title}")
                     st.success(f"Запись «{title}» добавлена в раздел «{category}»!")
-
 
 def show_admin_stats():
     st.subheader("📊 Статистика посещаемости и работы виртуального музея")
@@ -1178,7 +1220,7 @@ def show_admin_stats():
         if save_json(STATS_FILE, stats, "Ручная синхронизация статистики"):
             st.success("Статистика сохранена в репозиторий GitHub!")
 
-
+# --- Удобная горизонтальная навигация кнопками-пилюлями ---
 visible_menu = [m for m in menu_items if m.get("visible", True) or is_admin]
 if not visible_menu:
     visible_menu = [DEFAULT_MENU_ITEMS[0]]
@@ -1219,8 +1261,6 @@ if sec_id == "museum":
     show_museum()
 elif sec_id == "regiment":
     render_immortal_regiment(is_admin, load_json, save_json, save_media_and_sync, fix_path)
-elif sec_id == "division378":
-    render_division_378(is_admin, load_json, save_json, save_media_and_sync, fix_path)
 elif sec_id == "quiz":
     show_quiz()
 elif sec_id == "album":
