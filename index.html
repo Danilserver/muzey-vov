@@ -279,17 +279,13 @@ function renderRegiment() {
   const heroes = (DB.exhibits || []).filter(e => e.category === 'Герои Советского Союза г. Ачинск').map(h => ({
     name: h.title,
     role: '⭐ Герой Советского Союза г. Ачинск',
-    desc: (h.description || '') + (h.full_story ? '
-
-' + h.full_story : ''),
+    desc: (h.description || '') + (h.full_story ? '\n\n' + h.full_story : ''),
     img: h.image
   }));
   const reg = (DB.regiment || []).map(r => ({
     name: r.fio + (r.years ? ` (${r.years})` : ''),
     role: `🎖️ ${r.rank || 'Участник ВОВ'} • Бессмертный полк школы № 11`,
-    desc: (r.story || '') + (r.author ? `
-
-Добавил(а): ${r.author}` : ''),
+    desc: (r.story || '') + (r.author ? `\n\nДобавил(а): ${r.author}` : ''),
     img: r.image
   }));
   const tiles = [...heroes, ...reg];
@@ -393,22 +389,12 @@ function sendRegimentForm() {
   }
   const title = encodeURIComponent(`Заявка в Бессмертный полк: ${fio}`);
   const body = encodeURIComponent(
-    `### Новая заявка в Бессмертный полк школы № 11
-
-` +
-    `**ФИО героя:** ${fio}
-` +
-    `**Годы жизни:** ${years || 'не указаны'}
-` +
-    `**Звание / род войск:** ${rank || 'не указано'}
-` +
-    `**Кто добавил:** ${author}
-
-` +
-    `**История подвига:**
-${story}
-
-` +
+    `### Новая заявка в Бессмертный полк школы № 11\n\n` +
+    `**ФИО героя:** ${fio}\n` +
+    `**Годы жизни:** ${years || 'не указаны'}\n` +
+    `**Звание / род войск:** ${rank || 'не указано'}\n` +
+    `**Кто добавил:** ${author}\n\n` +
+    `**История подвига:**\n${story}\n\n` +
     `*(Фотографию героя можно прикрепить прямо в это окно перед отправкой)*`
   );
   window.open(`https://github.com/${DB.repo}/issues/new?title=${title}&body=${body}`, '_blank');
@@ -547,10 +533,7 @@ function sendReview() {
     return;
   }
   const title = encodeURIComponent(`Отзыв о музее от: ${name}`);
-  const body = encodeURIComponent(`**Автор:** ${name} (${city || 'не указан'})
-
-**Отзыв:**
-${text}`);
+  const body = encodeURIComponent(`**Автор:** ${name} (${city || 'не указан'})\n\n**Отзыв:**\n${text}`);
   window.open(`https://github.com/${DB.repo}/issues/new?title=${title}&body=${body}`, '_blank');
 }
 
