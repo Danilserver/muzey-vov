@@ -88,7 +88,7 @@ data_bundle = {
 
 json_payload = safe_json_for_html(data_bundle)
 
-html_template = """<!DOCTYPE html>
+html_template = r"""<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
