@@ -4,22 +4,28 @@ import importlib.util
 
 def load_json(path, default):
     if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            print(f"Ошибка чтения {path}: {e}")
     return default
 
 def load_quiz():
     if os.path.exists("quiz_data.py"):
-        spec = importlib.util.spec_from_file_location("quiz_data", "quiz_data.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return getattr(mod, "QUIZ_QUESTIONS", [])
+        try:
+            spec = importlib.util.spec_from_file_location("quiz_data", "quiz_data.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return getattr(mod, "QUIZ_QUESTIONS", [])
+        except Exception as e:
+            print(f"Ошибка чтения quiz_data.py: {e}")
     return []
 
 def fix_web_path(path, fallback_dir=""):
     if not path:
         return ""
-    p = path.replace("\\", "/")
+    p = str(path).replace("\\", "/")
     if os.path.exists(p):
         return p
     if fallback_dir:
@@ -28,12 +34,16 @@ def fix_web_path(path, fallback_dir=""):
             return alt
     return p
 
+def safe_json_for_html(obj):
+    raw = json.dumps(obj, ensure_ascii=False)
+    return raw.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
 exhibits = load_json("exhibits.json", [])
 album = load_json("album.json", [])
 regiment_raw = load_json("immortal_regiment.json", [])
 regiment = [r for r in regiment_raw if r.get("approved", False)]
 division = load_json("division_378.json", {})
-stats = load_json("site_stats.json", {"candles": 142, "guestbook": []})
+stats = load_json("site_stats.json", {"candles": 142})
 quiz_questions = load_quiz()
 
 logo_path = ""
@@ -54,15 +64,16 @@ for p in album:
 for r in regiment:
     r["image"] = fix_web_path(r.get("image"), "regiment_files")
 
-if division.get("main_image"):
-    division["main_image"] = fix_web_path(division["main_image"], "division_files")
-for h in division.get("heroes", []):
-    h["image"] = fix_web_path(h.get("image"), "division_files")
-for m in division.get("memorials", []):
-    m["image"] = fix_web_path(m.get("image"), "division_files")
-for d in division.get("documents", []):
-    d["image"] = fix_web_path(d.get("image"), "division_files")
-division["gallery"] = [fix_web_path(g, "division_files") for g in division.get("gallery", []) if g]
+if isinstance(division, dict):
+    if division.get("main_image"):
+        division["main_image"] = fix_web_path(division["main_image"], "division_files")
+    for h in division.get("heroes", []):
+        h["image"] = fix_web_path(h.get("image"), "division_files")
+    for m in division.get("memorials", []):
+        m["image"] = fix_web_path(m.get("image"), "division_files")
+    for d in division.get("documents", []):
+        d["image"] = fix_web_path(d.get("image"), "division_files")
+    division["gallery"] = [fix_web_path(g, "division_files") for g in division.get("gallery", []) if g]
 
 data_bundle = {
     "exhibits": exhibits,
@@ -71,12 +82,11 @@ data_bundle = {
     "division": division,
     "quiz": quiz_questions,
     "candles": stats.get("candles", 142),
-    "guestbook": stats.get("guestbook", []),
     "logo": logo_path,
     "repo": "Danilserver/muzey-vov"
 }
 
-json_payload = json.dumps(data_bundle, ensure_ascii=False)
+json_payload = safe_json_for_html(data_bundle)
 
 html_template = f"""<!DOCTYPE html>
 <html lang="ru">
@@ -84,8 +94,6 @@ html_template = f"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Виртуальный музей поискового отряда им. Ф.А. Колтыги</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   * {{ box-sizing: border-box; }}
   body {{
@@ -102,7 +110,7 @@ html_template = f"""<!DOCTYPE html>
   }}
   .btn {{
     background: #7A1C21; color: #fff; border: 1px solid #7A1C21;
-    border-radius: 8px; padding: 9px 16px; font-size: 14px; font-weight: 500;
+    border-radius: 8px; padding: 8px 16px; font-size: 14px; font-weight: 500;
     cursor: pointer; transition: 0.2s; text-decoration: none; display: inline-block;
   }}
   .btn:hover {{ background: #591216; border-color: #C59B27; }}
@@ -153,7 +161,7 @@ html_template = f"""<!DOCTYPE html>
   .filters {{ display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; margin-bottom: 14px; }}
   input, select, textarea {{
     width: 100%; padding: 10px 12px; border: 1px solid #D5C8B0; border-radius: 8px;
-    font-size: 14px; background: #fff; font-family: inherit; margin-bottom: 10px;
+    font-size: 14px; background: #fff; font-family: inherit;
   }}
   .star-box {{
     background: radial-gradient(circle at center, #4A151B 0%, #1F070A 100%);
@@ -177,11 +185,10 @@ html_template = f"""<!DOCTYPE html>
     border-radius: 10px; padding: 16px; max-width: 720px; margin: 16px auto 0;
     display: flex; gap: 16px; align-items: flex-start;
   }}
-  .reg-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }}
   .album-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }}
   .album-grid img {{ width: 100%; height: 220px; object-fit: cover; border-radius: 8px; }}
   .quiz-opts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }}
-  #map {{ height: 420px; border-radius: 12px; border: 2px solid #C59B27; margin-bottom: 16px; }}
+  .form-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }}
   .modal-bg {{
     position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none;
     align-items: center; justify-content: center; padding: 16px; z-index: 1000;
@@ -190,11 +197,8 @@ html_template = f"""<!DOCTYPE html>
     background: #FFFDF9; max-width: 820px; width: 100%; max-height: 90vh;
     overflow-y: auto; border-radius: 14px; padding: 24px; border: 2px solid #C59B27;
   }}
-  details summary {{
-    cursor: pointer; font-weight: bold; color: #7A1C21; padding: 6px 0;
-  }}
   @media (max-width: 700px) {{
-    .exhibit-row, .filters, .quiz-opts {{ grid-template-columns: 1fr; }}
+    .exhibit-row, .filters, .quiz-opts, .form-grid {{ grid-template-columns: 1fr; }}
   }}
 </style>
 </head>
@@ -202,7 +206,7 @@ html_template = f"""<!DOCTYPE html>
 <div class="container">
   <div class="top-bar">
     <div>🕯️ Акция «Свеча памяти» — зажжено свечей: <strong id="candle-count">142</strong></div>
-    <button class="btn" id="candle-btn" onclick="lightCandle()">🕯️ Зажечь свечу памяти</button>
+    <button class="btn" id="candle-btn" type="button" onclick="lightCandle()">🕯️ Зажечь свечу памяти</button>
   </div>
 
   <div class="banner">
@@ -221,12 +225,12 @@ html_template = f"""<!DOCTYPE html>
   </div>
 
   <div class="nav-pills" id="nav-bar">
-    <button class="nav-pill active" onclick="switchTab('museum', this)">🖼️ Залы музея</button>
-    <button class="nav-pill" onclick="switchTab('regiment', this)">🎖️ Бессмертный полк школы № 11</button>
-    <button class="nav-pill" onclick="switchTab('division', this)">⭐ 378-я стрелковая дивизия</button>
-    <button class="nav-pill" onclick="switchTab('quiz', this)">🎯 Квиз: Герои Ачинска</button>
-    <button class="nav-pill" onclick="switchTab('album', this)">📸 Фотоальбом</button>
-    <button class="nav-pill" onclick="switchTab('about', this)">📖 О нас и отзывы</button>
+    <button class="nav-pill active" type="button" onclick="switchTab('museum', this)">🖼️ Залы музея</button>
+    <button class="nav-pill" type="button" onclick="switchTab('regiment', this)">🎖️ Бессмертный полк школы № 11</button>
+    <button class="nav-pill" type="button" onclick="switchTab('division', this)">⭐ 378-я стрелковая дивизия</button>
+    <button class="nav-pill" type="button" onclick="switchTab('quiz', this)">🎯 Квиз: Герои Ачинска</button>
+    <button class="nav-pill" type="button" onclick="switchTab('album', this)">📸 Фотоальбом</button>
+    <button class="nav-pill" type="button" onclick="switchTab('about', this)">📖 О поисковом отряде и отзывы</button>
   </div>
 
   <div id="content-area"></div>
@@ -236,12 +240,13 @@ html_template = f"""<!DOCTYPE html>
   <div class="modal-card" id="modal-body"></div>
 </div>
 
+<script id="museum-data" type="application/json">{json_payload}</script>
 <script>
-const DB = {json_payload};
+const DB = JSON.parse(document.getElementById('museum-data').textContent);
 
-let candles = DB.candles + (localStorage.getItem('candle_lit') ? 1 : 0);
+let candles = (DB.candles || 142) + (localStorage.getItem('candle_lit') ? 1 : 0);
 document.getElementById('candle-count').innerText = candles;
-document.getElementById('exhibit-total').innerText = DB.exhibits.length;
+document.getElementById('exhibit-total').innerText = (DB.exhibits || []).length;
 
 if (localStorage.getItem('candle_lit')) {{
   const b = document.getElementById('candle-btn');
@@ -282,9 +287,9 @@ function switchTab(tab, btn) {{
   if (tab === 'about') renderAbout();
 }}
 
-// --- 1. ЗАЛЫ МУЗЕЯ ---
 function renderMuseum() {{
-  const cats = ['Все залы', ...new Set(DB.exhibits.map(e => e.category).filter(Boolean))];
+  const exhibits = DB.exhibits || [];
+  const cats = ['Все залы', ...new Set(exhibits.map(e => e.category).filter(Boolean))];
   const area = document.getElementById('content-area');
   area.innerHTML = `
     <div class="filters">
@@ -299,9 +304,10 @@ function renderMuseum() {{
 }}
 
 function filterExhibits() {{
+  const exhibits = DB.exhibits || [];
   const cat = document.getElementById('cat-filter').value;
   const q = document.getElementById('search-filter').value.trim().toLowerCase();
-  const list = DB.exhibits.map((item, idx) => ({{item, idx}})).filter(({{item}}) => {{
+  const list = exhibits.map((item, idx) => ({{item, idx}})).filter(({{item}}) => {{
     const okCat = (cat === 'Все залы' || item.category === cat);
     const okQ = !q || (item.title||'').toLowerCase().includes(q) || (item.description||'').toLowerCase().includes(q) || (item.full_story||'').toLowerCase().includes(q);
     return okCat && okQ;
@@ -322,7 +328,7 @@ function filterExhibits() {{
           <h3>${{esc(item.title)}}</h3>
           <div style="font-size:13px;color:#8B1E24;margin-bottom:8px;">📍 Раздел: ${{esc(item.category)}}</div>
           <p>${{esc((item.description||'').slice(0, 260))}}${{(item.description||'').length > 260 ? '...' : ''}}</p>
-          <button class="btn" onclick="openExhibit(${{idx}})">📖 Подробная информация</button>
+          <button class="btn" type="button" onclick="openExhibit(${{idx}})">📖 Подробная информация</button>
         </div>
       </div>
     </div>
@@ -330,13 +336,13 @@ function filterExhibits() {{
 }}
 
 function openExhibit(idx) {{
-  const item = DB.exhibits[idx];
+  const item = (DB.exhibits || [])[idx];
   if (!item) return;
   const extras = (item.extra_images || []).map(src => `<img src="${{esc(src)}}" style="width:100%;border-radius:8px;border:1px solid #C59B27;">`).join('');
   document.getElementById('modal-body').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
       <span style="color:#8B1E24;font-weight:bold;">📍 ${{esc(item.category)}}</span>
-      <button class="btn btn-outline" onclick="closeModal()">✖ Закрыть</button>
+      <button class="btn btn-outline" type="button" onclick="closeModal()">✖ Закрыть</button>
     </div>
     <h2 style="font-family:Georgia,serif;color:#2C0B0E;">${{esc(item.title)}}</h2>
     <div class="exhibit-row">
@@ -359,45 +365,18 @@ function closeModal() {{
   document.getElementById('modal-bg').style.display = 'none';
 }}
 
-// --- 2. БЕССМЕРТНЫЙ ПОЛК И ЗВЕЗДА ПОБЕДЫ + ФОРМА ПОДАЧИ ОТ ДЕТЕЙ ---
-function submitRegimentForm(e) {{
-  e.preventDefault();
-  const fio = document.getElementById('reg-fio').value.trim();
-  const years = document.getElementById('reg-years').value.trim();
-  const rank = document.getElementById('reg-rank').value.trim();
-  const story = document.getElementById('reg-story').value.trim();
-  const author = document.getElementById('reg-author').value.trim();
-  if (!fio || !story || !author) {{
-    alert('Заполните ФИО героя, историю и укажите, кто добавил запись!');
-    return;
-  }}
-  const title = encodeURIComponent('🎖️ Заявка в Бессмертный полк: ' + fio);
-  const body = encodeURIComponent(
-    `### Новая анкета в Бессмертный полк школы № 11\n\n` +
-    `- **ФИО героя:** ${{fio}}\n` +
-    `- **Годы жизни:** ${{years || 'не указаны'}}\n` +
-    `- **Звание / род войск:** ${{rank || 'не указано'}}\n` +
-    `- **Кто добавил:** ${{author}}\n\n` +
-    `**Боевой путь и воспоминания:**\n${{story}}\n\n` +
-    `*(Фотографию можно прикрепить прямо в это окно перетаскиванием файла)*`
-  );
-  window.open(`https://github.com/${{DB.repo}}/issues/new?title=${{title}}&body=${{body}}`, '_blank');
-}}
-
 function renderRegiment() {{
-  const heroes = DB.exhibits.filter(e => e.category === 'Герои Советского Союза г. Ачинск').map(h => ({{
+  const heroes = (DB.exhibits || []).filter(e => e.category === 'Герои Советского Союза г. Ачинск').map(h => ({{
     name: h.title,
     role: '⭐ Герой Советского Союза г. Ачинск',
     desc: (h.description || '') + (h.full_story ? '\n\n' + h.full_story : ''),
-    img: h.image,
-    footer: '🏛️ Из основного фонда виртуального музея'
+    img: h.image
   }}));
-  const reg = DB.regiment.map(r => ({{
+  const reg = (DB.regiment || []).map(r => ({{
     name: r.fio + (r.years ? ` (${{r.years}})` : ''),
     role: `🎖️ ${{r.rank || 'Участник ВОВ'}} • Бессмертный полк школы № 11`,
-    desc: r.story || '',
-    img: r.image,
-    footer: r.author ? `✍️ Добавил(а): ${{r.author}}` : ''
+    desc: (r.story || '') + (r.author ? `\n\nДобавил(а): ${{r.author}}` : ''),
+    img: r.image
   }}));
   const tiles = [...heroes, ...reg];
 
@@ -438,22 +417,7 @@ function renderRegiment() {{
   document.getElementById('content-area').innerHTML = `
     <div class="card">
       <h3>🎖️ Бессмертный полк МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги»</h3>
-      <p>Единый строй Героев Советского Союза города Ачинска и родственников учеников, педагогов и жителей города.</p>
-
-      <details class="card" style="background:#FFFDF9;">
-        <summary>➕ Добавить своего героя в Бессмертный полк школы № 11 (на модерацию)</summary>
-        <form onsubmit="submitRegimentForm(event)" style="margin-top:12px;">
-          <input type="text" id="reg-fio" placeholder="ФИО фронтовика или труженика тыла *" required>
-          <div class="filters" style="margin-bottom:0;">
-            <input type="text" id="reg-years" placeholder="Годы жизни (например: 1921–1985)">
-            <input type="text" id="reg-rank" placeholder="Воинское звание / род войск">
-          </div>
-          <textarea id="reg-story" rows="4" placeholder="Боевой путь, награды, семейные воспоминания *" required></textarea>
-          <input type="text" id="reg-author" placeholder="Кто добавил (например: Иванов Арсений, 7 «А» класс) *" required>
-          <button type="submit" class="btn">🎖️ Отправить анкету и прикрепить фото</button>
-        </form>
-      </details>
-
+      <p>Единый строй Героев Советского Союза города Ачинска и родственников учеников, педагогов и жителей города. Нажмите на любой портрет в Звезде Победы:</p>
       <div class="star-box">
         <div class="star-stage">
           <svg viewBox="0 0 100 100" style="width:100%;height:100%;">
@@ -471,18 +435,22 @@ function renderRegiment() {{
           </div>
         </div>
       </div>
+    </div>
 
-      <div class="reg-grid">
-        ${{tiles.map(t => `
-          <div class="card" style="margin:0;">
-            ${{t.img ? `<img src="${{esc(t.img)}}" style="width:100%;height:220px;object-fit:cover;border-radius:8px;margin-bottom:10px;">` : ''}}
-            <h4>${{esc(t.name)}}</h4>
-            <div style="font-size:13px;color:#8B1E24;font-weight:bold;margin-bottom:6px;">${{esc(t.role)}}</div>
-            <p style="font-size:14px;">${{esc(t.desc)}}</p>
-            <div style="font-size:12px;color:#5C4D3C;">${{esc(t.footer)}}</div>
-          </div>
-        `).join('')}}
+    <div class="card">
+      <h3>➕ Добавить своего героя в Бессмертный полк</h3>
+      <p style="font-size:14px;color:#5C4D3C;">Заполните анкету вашего родственника — участника Великой Отечественной войны или труженика тыла. После проверки руководителем музея карточка появится в Звезде Победы:</p>
+      <div class="form-grid">
+        <div><label style="font-size:13px;">ФИО героя *</label><input type="text" id="reg-fio" placeholder="Например: Иванов Иван Иванович"></div>
+        <div><label style="font-size:13px;">Годы жизни</label><input type="text" id="reg-years" placeholder="Например: 1922 — 1998"></div>
+        <div><label style="font-size:13px;">Звание / род войск</label><input type="text" id="reg-rank" placeholder="Например: Рядовой, пехота"></div>
+        <div><label style="font-size:13px;">Кто добавил (ФИО, класс) *</label><input type="text" id="reg-author" placeholder="Например: Петров Алексей, 7 «А» класс"></div>
       </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:13px;">История подвига, боевой путь, награды *</label>
+        <textarea id="reg-story" rows="4" placeholder="Расскажите, где воевал, какие награды получил..."></textarea>
+      </div>
+      <button class="btn" type="button" onclick="sendRegimentForm()">📨 Отправить анкету на публикацию</button>
     </div>
   `;
 }}
@@ -499,7 +467,29 @@ function selectStarTile(i) {{
   if (t.img) {{ img.src = t.img; img.style.display = 'block'; }} else {{ img.style.display = 'none'; }}
 }}
 
-// --- 3. 378-Я СТРЕЛКОВАЯ ДИВИЗИЯ ---
+function sendRegimentForm() {{
+  const fio = document.getElementById('reg-fio').value.trim();
+  const years = document.getElementById('reg-years').value.trim();
+  const rank = document.getElementById('reg-rank').value.trim();
+  const author = document.getElementById('reg-author').value.trim();
+  const story = document.getElementById('reg-story').value.trim();
+  if (!fio || !story || !author) {{
+    alert('Пожалуйста, заполните ФИО героя, историю и укажите, кто добавил анкету.');
+    return;
+  }}
+  const title = encodeURIComponent(`Заявка в Бессмертный полк: ${{fio}}`);
+  const body = encodeURIComponent(
+    `### Новая заявка в Бессмертный полк школы № 11\n\n` +
+    `**ФИО героя:** ${{fio}}\n` +
+    `**Годы жизни:** ${{years || 'не указаны'}}\n` +
+    `**Звание / род войск:** ${{rank || 'не указано'}}\n` +
+    `**Кто добавил:** ${{author}}\n\n` +
+    `**История подвига:**\n${{story}}\n\n` +
+    `*(Фотографию героя можно прикрепить прямо в это окно перед отправкой)*`
+  );
+  window.open(`https://github.com/${{DB.repo}}/issues/new?title=${{title}}&body=${{body}}`, '_blank');
+}}
+
 function renderDivision() {{
   const d = DB.division || {{}};
   const steps = d.battle_path || [];
@@ -509,50 +499,25 @@ function renderDivision() {{
       <p style="color:#8B1E24;font-weight:bold;">${{esc(d.subtitle || '')}}</p>
       <p><b>📅 Сформирована:</b> ${{esc(d.formation_date)}} &nbsp;|&nbsp; <b>📍 Место:</b> ${{esc(d.formation_place)}}</p>
       <p>${{esc(d.short_history)}}</p>
-      <h3>🗺️ Карта боевого пути дивизии</h3>
-      <div id="map"></div>
+      <h3>🗺️ Основные этапы боевого пути (от Ачинска до Прибалтики)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:10px;margin-bottom:16px;">
+        ${{steps.map((s, idx) => `
+          <div class="card" style="background:#FFFDF9;margin:0;border-left:4px solid #8B1E24;">
+            <div style="font-size:12px;color:#8B1E24;font-weight:bold;">Этап ${{idx + 1}} • ${{esc(s.date)}}</div>
+            <div style="font-weight:bold;margin:4px 0;">${{esc(s.title)}}</div>
+            <div style="font-size:13px;color:#5C4D3C;margin-bottom:6px;">📍 ${{esc(s.location)}}</div>
+            <div style="font-size:13px;">${{esc(s.text)}}</div>
+          </div>
+        `).join('')}}
+      </div>
       <h3>📖 Подробная история дивизии</h3>
       <p style="white-space:pre-line;">${{esc(d.full_history)}}</p>
-      <h3>📜 Хроника боевого пути</h3>
-      ${{steps.map(s => `
-        <div class="card" style="background:#FFFDF9;">
-          <b>${{esc(s.date)}} — ${{esc(s.title)}}</b> (${{esc(s.location)}})
-          <p style="margin-bottom:0;">${{esc(s.text)}}</p>
-        </div>
-      `).join('')}}
-      <h3>🎯 Состав дивизии</h3>
-      ${{(d.order_of_battle || []).map(u => `
-        <div class="card" style="background:#FFFDF9;">
-          <b>${{esc(u.unit)}}</b>
-          <p style="margin-bottom:0;">${{esc(u.description)}}</p>
-        </div>
-      `).join('')}}
       <h3>🎖️ Награды и почётные наименования</h3>
       <ul>${{(d.awards || []).map(a => `<li>${{esc(a)}}</li>`).join('')}}</ul>
     </div>
   `;
-
-  if (steps.length && typeof L !== 'undefined') {{
-    const map = L.map('map').setView([57.5, 45.0], 4);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
-      attribution: ''
-    }}).addTo(map);
-    const latlngs = [];
-    steps.forEach((s, idx) => {{
-      if (s.lat && s.lon) {{
-        latlngs.push([s.lat, s.lon]);
-        L.marker([s.lat, s.lon]).addTo(map)
-          .bindPopup(`<b>${{idx+1}}. ${{esc(s.title)}}</b><br>${{esc(s.date)}} • ${{esc(s.location)}}<br>${{esc(s.text)}}`);
-      }}
-    }});
-    if (latlngs.length > 1) {{
-      L.polyline(latlngs, {{color: '#8B1E24', weight: 3, dashArray: '8,6'}}).addTo(map);
-      map.fitBounds(latlngs, {{padding: [30, 30]}});
-    }}
-  }}
 }}
 
-// --- 4. КВИЗ ---
 let qIdx = 0, qScore = 0;
 function renderQuiz() {{
   const qs = DB.quiz || [];
@@ -564,7 +529,7 @@ function renderQuiz() {{
       <div class="card">
         <h3>🏆 Квиз завершён! Ваш результат: ${{qScore}} из ${{qs.length}} (${{pct}}%)</h3>
         <p>${{pct >= 80 ? '⭐ Звание: Знаток истории Ачинска и хранитель памяти!' : '🎖️ Достойный результат! Попробуйте пройти ещё раз, чтобы улучшить счёт.'}}</p>
-        <button class="btn" onclick="qIdx=0;qScore=0;renderQuiz();">🔄 Пройти квиз заново</button>
+        <button class="btn" type="button" onclick="qIdx=0;qScore=0;renderQuiz();">🔄 Пройти квиз заново</button>
       </div>
     `;
     return;
@@ -575,7 +540,7 @@ function renderQuiz() {{
       <div style="color:#8B1E24;font-weight:bold;margin-bottom:8px;">Вопрос ${{qIdx + 1}} из ${{qs.length}} &nbsp;|&nbsp; ⭐ Звёзд: ${{qScore}}</div>
       <h3>${{esc(q.q)}}</h3>
       <div class="quiz-opts" id="q-opts">
-        ${{q.options.map((opt, i) => `<button class="btn btn-outline" onclick="answerQuiz(${{i}})">${{esc(opt)}}</button>`).join('')}}
+        ${{q.options.map((opt, i) => `<button class="btn btn-outline" type="button" onclick="answerQuiz(${{i}})">${{esc(opt)}}</button>`).join('')}}
       </div>
       <div id="q-feedback" style="margin-top:14px;"></div>
     </div>
@@ -593,13 +558,13 @@ function answerQuiz(optIdx) {{
       <b>${{ok ? '✅ Верно!' : '❌ Неверно. Правильный ответ: ' + esc(q.answer)}}</b>
       <p style="margin:6px 0 0;">📜 ${{esc(q.info)}}</p>
     </div>
-    <button class="btn" onclick="qIdx++;renderQuiz();">${{qIdx + 1 < DB.quiz.length ? 'Следующий вопрос ➡️' : 'Посмотреть итоги 🏆'}}</button>
+    <button class="btn" type="button" onclick="qIdx++;renderQuiz();">${{qIdx + 1 < DB.quiz.length ? 'Следующий вопрос ➡️' : 'Посмотреть итоги 🏆'}}</button>
   `;
 }}
 
-// --- 5. ФОТОАЛЬБОМ ---
 function renderAlbum() {{
-  const albums = ['Все фотографии', ...new Set(DB.album.map(a => a.album).filter(Boolean))];
+  const album = DB.album || [];
+  const albums = ['Все фотографии', ...new Set(album.map(a => a.album).filter(Boolean))];
   document.getElementById('content-area').innerHTML = `
     <div class="card">
       <h3>📸 Фотоальбом поискового отряда имени Ф.А. Колтыги</h3>
@@ -613,8 +578,9 @@ function renderAlbum() {{
 }}
 
 function filterAlbum() {{
+  const album = DB.album || [];
   const sel = document.getElementById('alb-filter').value;
-  const photos = DB.album.filter(p => sel === 'Все фотографии' || p.album === sel).reverse();
+  const photos = album.filter(p => sel === 'Все фотографии' || p.album === sel).reverse();
   document.getElementById('alb-grid').innerHTML = photos.map(p => `
     <div class="card" style="padding:12px;margin:0;">
       <img src="${{esc(p.image)}}" alt="${{esc(p.caption)}}" loading="lazy">
@@ -624,19 +590,7 @@ function filterAlbum() {{
   `).join('');
 }}
 
-// --- 6. О НАС И КНИГА ОТЗЫВОВ ---
-function submitGuestbook(e) {{
-  e.preventDefault();
-  const name = document.getElementById('gb-name').value.trim();
-  const msg = document.getElementById('gb-msg').value.trim();
-  if (!name || !msg) return;
-  const title = encodeURIComponent('✍️ Запись в Книгу отзывов от: ' + name);
-  const body = encodeURIComponent(`**Автор:** ${{name}}\n\n**Отзыв:**\n${{msg}}`);
-  window.open(`https://github.com/${{DB.repo}}/issues/new?title=${{title}}&body=${{body}}`, '_blank');
-}}
-
 function renderAbout() {{
-  const gb = DB.guestbook || [];
   document.getElementById('content-area').innerHTML = `
     <div class="card">
       <h3>🔎 О поисковом отряде имени Героя Советского Союза Ф.А. Колтыги</h3>
@@ -646,22 +600,31 @@ function renderAbout() {{
     </div>
 
     <div class="card">
-      <h3>✍️ Книга отзывов и благодарностей</h3>
-      <form onsubmit="submitGuestbook(event)">
-        <input type="text" id="gb-name" placeholder="Ваше имя (например: Ученик 7 класса / Житель г. Ачинска)" required>
-        <textarea id="gb-msg" rows="3" placeholder="Ваш отзыв или слова памяти" required></textarea>
-        <button type="submit" class="btn">Оставить запись в книге отзывов</button>
-      </form>
-      <div style="margin-top:16px;">
-        ${{gb.slice().reverse().map(g => `
-          <div class="card" style="background:#FFFDF9;">
-            <b>${{esc(g.name)}}</b> • <i>${{esc(g.date)}}</i>
-            <p style="margin-bottom:0;">${{esc(g.message)}}</p>
-          </div>
-        `).join('')}}
+      <h3>✍️ Книга отзывов и пожеланий</h3>
+      <div class="form-grid">
+        <div><label style="font-size:13px;">Ваше имя *</label><input type="text" id="rev-name" placeholder="Например: Семья Смирновых"></div>
+        <div><label style="font-size:13px;">Город / школа</label><input type="text" id="rev-city" placeholder="Например: г. Ачинск, СШ № 11"></div>
       </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:13px;">Текст отзыва *</label>
+        <textarea id="rev-text" rows="3" placeholder="Напишите ваши впечатления о виртуальном музее..."></textarea>
+      </div>
+      <button class="btn" type="button" onclick="sendReview()">📨 Оставить отзыв</button>
     </div>
   `;
+}}
+
+function sendReview() {{
+  const name = document.getElementById('rev-name').value.trim();
+  const city = document.getElementById('rev-city').value.trim();
+  const text = document.getElementById('rev-text').value.trim();
+  if (!name || !text) {{
+    alert('Пожалуйста, укажите ваше имя и текст отзыва.');
+    return;
+  }}
+  const title = encodeURIComponent(`Отзыв о музее от: ${{name}}`);
+  const body = encodeURIComponent(`**Автор:** ${{name}} (${{city || 'не указан'}})\n\n**Отзыв:**\n${{text}}`);
+  window.open(`https://github.com/${{DB.repo}}/issues/new?title=${{title}}&body=${{body}}`, '_blank');
 }}
 
 renderMuseum();
@@ -673,4 +636,4 @@ renderMuseum();
 with open("index.html", "w", encoding="utf-8") as f:
     f.write(html_template)
 
-print("index.html успешно собран!")
+print(f"index.html успешно собран! Экспонатов: {len(exhibits)}, фото: {len(album)}")
