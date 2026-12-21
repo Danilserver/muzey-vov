@@ -2,6 +2,8 @@ import os
 import json
 import importlib.util
 
+YANDEX_FORM_URL = "https://forms.yandex.ru/u/6b28bc962c4f89b1c2d8b1e2"
+
 def load_json(path, default):
     if os.path.exists(path):
         try:
@@ -79,11 +81,13 @@ data_bundle = {
     "exhibits": exhibits,
     "album": album,
     "regiment": regiment,
+    "regiment_all": regiment_raw,
     "division": division,
     "quiz": quiz_questions,
     "candles": stats.get("candles", 142),
     "logo": logo_path,
-    "repo": "Danilserver/muzey-vov"
+    "repo": "Danilserver/muzey-vov",
+    "form_url": YANDEX_FORM_URL
 }
 
 json_payload = safe_json_for_html(data_bundle)
@@ -119,6 +123,9 @@ html_template = r"""<!DOCTYPE html>
     background: #FFFDF9; color: #7A1C21; border: 1px solid #C59B27;
   }
   .btn-outline:hover { background: #F2ECE1; }
+  .btn-danger {
+    background: #B71C1C; color: #fff; border: 1px solid #B71C1C; padding: 6px 12px; font-size: 13px;
+  }
   .banner {
     background: linear-gradient(135deg, #4A151B 0%, #2C0B0E 100%);
     padding: 24px 28px; border-radius: 14px; border-bottom: 3px solid #C59B27;
@@ -194,8 +201,15 @@ html_template = r"""<!DOCTYPE html>
     align-items: center; justify-content: center; padding: 16px; z-index: 1000;
   }
   .modal-card {
-    background: #FFFDF9; max-width: 820px; width: 100%; max-height: 90vh;
+    background: #FFFDF9; max-width: 860px; width: 100%; max-height: 90vh;
     overflow-y: auto; border-radius: 14px; padding: 24px; border: 2px solid #C59B27;
+  }
+  .admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid #E5DEC9; padding-bottom: 10px; }
+  .admin-status { padding: 10px 14px; border-radius: 8px; margin-top: 10px; font-size: 14px; display: none; }
+  .cta-box {
+    background: #FFF8E7; border: 1px solid #E2C675; border-left: 5px solid #8B1E24;
+    border-radius: 10px; padding: 16px 20px; display: flex; justify-content: space-between;
+    align-items: center; flex-wrap: wrap; gap: 14px;
   }
   @media (max-width: 700px) {
     .exhibit-row, .filters, .quiz-opts, .form-grid { grid-template-columns: 1fr; }
@@ -206,7 +220,10 @@ html_template = r"""<!DOCTYPE html>
 <div class="container">
   <div class="top-bar">
     <div>🕯️ Акция «Свеча памяти» — зажжено свечей: <strong id="candle-count">142</strong></div>
-    <button class="btn" id="candle-btn" type="button" onclick="lightCandle()">🕯️ Зажечь свечу памяти</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn" id="candle-btn" type="button" onclick="lightCandle()">🕯️ Зажечь свечу памяти</button>
+      <button class="btn btn-outline" id="admin-open-btn" type="button" onclick="openAdminModal()">🔐 Вход для админа</button>
+    </div>
   </div>
 
   <div class="banner">
@@ -252,6 +269,10 @@ if (localStorage.getItem('candle_lit')) {
   const b = document.getElementById('candle-btn');
   b.innerText = '✅ Ваша свеча горит';
   b.disabled = true;
+}
+
+if (localStorage.getItem('gh_admin_token')) {
+  document.getElementById('admin-open-btn').innerText = '⚙️ Панель админа';
 }
 
 const logoSlot = document.getElementById('logo-slot');
@@ -435,22 +456,14 @@ function renderRegiment() {
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="card">
-      <h3>➕ Добавить своего героя в Бессмертный полк</h3>
-      <p style="font-size:14px;color:#5C4D3C;">Заполните анкету вашего родственника — участника Великой Отечественной войны или труженика тыла. После проверки руководителем музея карточка появится в Звезде Победы:</p>
-      <div class="form-grid">
-        <div><label style="font-size:13px;">ФИО героя *</label><input type="text" id="reg-fio" placeholder="Например: Иванов Иван Иванович"></div>
-        <div><label style="font-size:13px;">Годы жизни</label><input type="text" id="reg-years" placeholder="Например: 1922 — 1998"></div>
-        <div><label style="font-size:13px;">Звание / род войск</label><input type="text" id="reg-rank" placeholder="Например: Рядовой, пехота"></div>
-        <div><label style="font-size:13px;">Кто добавил (ФИО, класс) *</label><input type="text" id="reg-author" placeholder="Например: Петров Алексей, 7 «А» класс"></div>
+      <div class="cta-box">
+        <div style="flex:1;min-width:240px;">
+          <h4 style="margin:0 0 4px 0;font-family:Georgia,serif;color:#2C0B0E;">➕ Добавить своего героя в Бессмертный полк</h4>
+          <p style="margin:0;font-size:14px;color:#5C4D3C;">Заполните анкету вашего родственника (участника ВОВ или труженика тыла) и прикрепите фотографию. После проверки руководителем музея герой появится в Звезде Победы.</p>
+        </div>
+        <a href="${esc(DB.form_url)}" target="_blank" rel="noopener" class="btn">📨 Заполнить анкету героя</a>
       </div>
-      <div style="margin-bottom:12px;">
-        <label style="font-size:13px;">История подвига, боевой путь, награды *</label>
-        <textarea id="reg-story" rows="4" placeholder="Расскажите, где воевал, какие награды получил..."></textarea>
-      </div>
-      <button class="btn" type="button" onclick="sendRegimentForm()">📨 Отправить анкету на публикацию</button>
     </div>
   `;
 }
@@ -465,29 +478,6 @@ function selectStarTile(i) {
   document.getElementById('sd-desc').innerText = t.desc;
   const img = document.getElementById('sd-img');
   if (t.img) { img.src = t.img; img.style.display = 'block'; } else { img.style.display = 'none'; }
-}
-
-function sendRegimentForm() {
-  const fio = document.getElementById('reg-fio').value.trim();
-  const years = document.getElementById('reg-years').value.trim();
-  const rank = document.getElementById('reg-rank').value.trim();
-  const author = document.getElementById('reg-author').value.trim();
-  const story = document.getElementById('reg-story').value.trim();
-  if (!fio || !story || !author) {
-    alert('Пожалуйста, заполните ФИО героя, историю и укажите, кто добавил анкету.');
-    return;
-  }
-  const title = encodeURIComponent(`Заявка в Бессмертный полк: ${fio}`);
-  const body = encodeURIComponent(
-    `### Новая заявка в Бессмертный полк школы № 11\n\n` +
-    `**ФИО героя:** ${fio}\n` +
-    `**Годы жизни:** ${years || 'не указаны'}\n` +
-    `**Звание / род войск:** ${rank || 'не указано'}\n` +
-    `**Кто добавил:** ${author}\n\n` +
-    `**История подвига:**\n${story}\n\n` +
-    `*(Фотографию героя можно прикрепить прямо в это окно перед отправкой)*`
-  );
-  window.open(`https://github.com/${DB.repo}/issues/new?title=${title}&body=${body}`, '_blank');
 }
 
 function renderDivision() {
@@ -597,34 +587,309 @@ function renderAbout() {
       <p>Ачинский поисковый отряд имени Героя Советского Союза Фёдора Андреевича Колтыги создан в феврале 2023 года и действует на базе МБОУ «СШ № 11 имени Героя Советского Союза Ф.А. Колтыги» города Ачинска.</p>
       <p>В рамках Всероссийской акции «Вахта Памяти» бойцы отряда регулярно выезжают в полевые экспедиции на места кровопролитных боёв Великой Отечественной войны в Новгородскую область (Демянский муниципальный округ, район деревни Цемена). За время экспедиций поисковиками подняты и с воинскими почестями перезахоронены останки 97 солдат и офицеров Красной Армии, а также обнаружены 17 солдатских медальонов.</p>
       <p style="color:#8B1E24;font-style:italic;">«Война не окончена, пока не похоронен последний солдат»</p>
-    </div>
 
-    <div class="card">
-      <h3>✍️ Книга отзывов и пожеланий</h3>
-      <div class="form-grid">
-        <div><label style="font-size:13px;">Ваше имя *</label><input type="text" id="rev-name" placeholder="Например: Семья Смирновых"></div>
-        <div><label style="font-size:13px;">Город / школа</label><input type="text" id="rev-city" placeholder="Например: г. Ачинск, СШ № 11"></div>
+      <div class="cta-box" style="margin-top:16px;">
+        <div style="flex:1;min-width:240px;">
+          <h4 style="margin:0 0 4px 0;font-family:Georgia,serif;color:#2C0B0E;">✍️ Обратная связь и предложения</h4>
+          <p style="margin:0;font-size:14px;color:#5C4D3C;">Вы можете отправить отзыв о работе виртуального музея или предложить материалы для экспозиции.</p>
+        </div>
+        <a href="${esc(DB.form_url)}" target="_blank" rel="noopener" class="btn btn-outline">📨 Написать в музей</a>
       </div>
-      <div style="margin-bottom:12px;">
-        <label style="font-size:13px;">Текст отзыва *</label>
-        <textarea id="rev-text" rows="3" placeholder="Напишите ваши впечатления о виртуальном музее..."></textarea>
-      </div>
-      <button class="btn" type="button" onclick="sendReview()">📨 Оставить отзыв</button>
     </div>
   `;
 }
 
-function sendReview() {
-  const name = document.getElementById('rev-name').value.trim();
-  const city = document.getElementById('rev-city').value.trim();
-  const text = document.getElementById('rev-text').value.trim();
-  if (!name || !text) {
-    alert('Пожалуйста, укажите ваше имя и текст отзыва.');
-    return;
+// --- ВСТРОЕННАЯ ПАНЕЛЬ АДМИНИСТРАТОРА (GITHUB API) ---
+function getAdminToken() {
+  return localStorage.getItem('gh_admin_token') || '';
+}
+
+function showAdminStatus(msg, isError) {
+  const el = document.getElementById('admin-status');
+  if (!el) return;
+  el.style.display = 'block';
+  el.style.background = isError ? '#FFEBEE' : '#E8F5E9';
+  el.style.color = isError ? '#B71C1C' : '#1B5E20';
+  el.innerText = msg;
+}
+
+function openAdminModal() {
+  const token = getAdminToken();
+  const body = document.getElementById('modal-body');
+  if (!token) {
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 style="margin:0;font-family:Georgia,serif;color:#2C0B0E;">🔐 Вход для администратора музея</h2>
+        <button class="btn btn-outline" type="button" onclick="closeModal()">✖ Закрыть</button>
+      </div>
+      <p style="font-size:14px;">Введите ваш персональный токен GitHub, чтобы управлять экспонатами, Бессмертным полком и фотоальбомом прямо на сайте:</p>
+      <input type="password" id="admin-token-input" placeholder="ghp_... или github_pat_..." style="margin-bottom:12px;">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button class="btn" type="button" onclick="saveAdminToken()">Войти в панель управления</button>
+        <a href="https://github.com/settings/tokens/new?description=MuzeyVOV&scopes=repo" target="_blank" style="font-size:13px;color:#7A1C21;">Создать новый токен на GitHub ↗</a>
+      </div>
+      <div id="admin-status" class="admin-status"></div>
+    `;
+  } else {
+    renderAdminPanel('exhibits');
   }
-  const title = encodeURIComponent(`Отзыв о музее от: ${name}`);
-  const body = encodeURIComponent(`**Автор:** ${name} (${city || 'не указан'})\n\n**Отзыв:**\n${text}`);
-  window.open(`https://github.com/${DB.repo}/issues/new?title=${title}&body=${body}`, '_blank');
+  document.getElementById('modal-bg').style.display = 'flex';
+}
+
+async function saveAdminToken() {
+  const val = document.getElementById('admin-token-input').value.trim();
+  if (!val) { showAdminStatus('Введите токен GitHub.', true); return; }
+  showAdminStatus('Проверяем доступ к репозиторию...', false);
+  try {
+    const res = await fetch(`https://api.github.com/repos/${DB.repo}`, {
+      headers: { 'Authorization': `token ${val}`, 'Accept': 'application/vnd.github.v3+json' }
+    });
+    const info = await res.json();
+    if (res.ok && info.permissions && info.permissions.push) {
+      localStorage.setItem('gh_admin_token', val);
+      document.getElementById('admin-open-btn').innerText = '⚙️ Панель админа';
+      renderAdminPanel('exhibits');
+    } else {
+      showAdminStatus('Ошибка: токен неверный или у него нет прав на запись (scope: repo).', true);
+    }
+  } catch (e) {
+    showAdminStatus('Ошибка сети при проверке токена: ' + e.message, true);
+  }
+}
+
+function logoutAdmin() {
+  localStorage.removeItem('gh_admin_token');
+  document.getElementById('admin-open-btn').innerText = '🔐 Вход для админа';
+  closeModal();
+}
+
+function renderAdminPanel(tab) {
+  const body = document.getElementById('modal-body');
+  body.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+      <h2 style="margin:0;font-family:Georgia,serif;color:#2C0B0E;">⚙️ Управление музеем</h2>
+      <div>
+        <a href="https://forms.yandex.ru/admin/" target="_blank" class="btn btn-outline" style="margin-right:6px;">📋 Анкеты в Яндекс Формах ↗</a>
+        <button class="btn btn-outline" type="button" onclick="logoutAdmin()" style="margin-right:6px;">Выйти</button>
+        <button class="btn btn-outline" type="button" onclick="closeModal()">✖ Закрыть</button>
+      </div>
+    </div>
+    <div class="admin-tabs">
+      <button class="btn ${tab==='exhibits'?'':'btn-outline'}" type="button" onclick="renderAdminPanel('exhibits')">🖼️ Экспонаты и Герои</button>
+      <button class="btn ${tab==='regiment'?'':'btn-outline'}" type="button" onclick="renderAdminPanel('regiment')">🎖️ Бессмертный полк</button>
+      <button class="btn ${tab==='album'?'':'btn-outline'}" type="button" onclick="renderAdminPanel('album')">📸 Фотоальбом</button>
+      <button class="btn ${tab==='manage'?'':'btn-outline'}" type="button" onclick="renderAdminPanel('manage')">🗑️ Удаление записей</button>
+    </div>
+    <div id="admin-tab-content"></div>
+    <div id="admin-status" class="admin-status"></div>
+  `;
+
+  const box = document.getElementById('admin-tab-content');
+  if (tab === 'exhibits') {
+    box.innerHTML = `
+      <h4>➕ Добавить новый экспонат или Героя</h4>
+      <div class="form-grid">
+        <div>
+          <label style="font-size:13px;">Раздел (зал музея) *</label>
+          <select id="adm-ex-cat">
+            <option>Герои Советского Союза г. Ачинск</option>
+            <option>Фронтовые реликвии и медальоны</option>
+            <option>Полевые экспедиции (Вахта Памяти)</option>
+            <option>Документы и письма с фронта</option>
+            <option>Труженики тыла и дети войны</option>
+          </select>
+        </div>
+        <div><label style="font-size:13px;">Заголовок / ФИО Героя *</label><input type="text" id="adm-ex-title" placeholder="Например: Колтыга Фёдор Андреевич"></div>
+      </div>
+      <div style="margin-bottom:10px;"><label style="font-size:13px;">Краткое описание *</label><textarea id="adm-ex-desc" rows="3"></textarea></div>
+      <div style="margin-bottom:10px;"><label style="font-size:13px;">Подробная биография / история</label><textarea id="adm-ex-story" rows="4"></textarea></div>
+      <div style="margin-bottom:12px;"><label style="font-size:13px;">Фотография (JPG/PNG)</label><input type="file" id="adm-ex-file" accept="image/*"></div>
+      <button class="btn" type="button" onclick="adminAddExhibit()">💾 Сохранить в музей</button>
+    `;
+  } else if (tab === 'regiment') {
+    box.innerHTML = `
+      <h4>➕ Добавить бойца в Бессмертный полк школы № 11</h4>
+      <div class="form-grid">
+        <div><label style="font-size:13px;">ФИО бойца *</label><input type="text" id="adm-reg-fio"></div>
+        <div><label style="font-size:13px;">Годы жизни</label><input type="text" id="adm-reg-years" placeholder="1920 — 1995"></div>
+        <div><label style="font-size:13px;">Звание / род войск</label><input type="text" id="adm-reg-rank" placeholder="Сержант"></div>
+        <div><label style="font-size:13px;">Кто добавил</label><input type="text" id="adm-reg-author" placeholder="Ученик 8А класса..."></div>
+      </div>
+      <div style="margin-bottom:10px;"><label style="font-size:13px;">История боевого пути *</label><textarea id="adm-reg-story" rows="3"></textarea></div>
+      <div style="margin-bottom:12px;"><label style="font-size:13px;">Портрет (JPG/PNG)</label><input type="file" id="adm-reg-file" accept="image/*"></div>
+      <button class="btn" type="button" onclick="adminAddRegiment()">💾 Опубликовать в Звезде Победы</button>
+    `;
+  } else if (tab === 'album') {
+    box.innerHTML = `
+      <h4>📸 Загрузить фото в Фотоальбом отряда</h4>
+      <div class="form-grid">
+        <div><label style="font-size:13px;">Название альбома / экспедиции *</label><input type="text" id="adm-alb-name" value="Вахта Памяти (Новгородская область)"></div>
+        <div><label style="font-size:13px;">Дата</label><input type="text" id="adm-alb-date" value="2026"></div>
+      </div>
+      <div style="margin-bottom:10px;"><label style="font-size:13px;">Подпись к фотографии *</label><input type="text" id="adm-alb-cap" placeholder="Например: Поисковики отряда на месте раскопок"></div>
+      <div style="margin-bottom:12px;"><label style="font-size:13px;">Выберите файл фотографии *</label><input type="file" id="adm-alb-file" accept="image/*"></div>
+      <button class="btn" type="button" onclick="adminAddAlbum()">💾 Добавить фото в альбом</button>
+    `;
+  } else if (tab === 'manage') {
+    const exList = (DB.exhibits || []).map((e, i) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #EEE;">
+        <span><b>${esc(e.title)}</b> <small>(${esc(e.category)})</small></span>
+        <button class="btn btn-danger" type="button" onclick="adminDeleteItem('exhibits.json', ${i})">Удалить</button>
+      </div>
+    `).join('');
+    const regList = (DB.regiment_all || []).map((r, i) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #EEE;">
+        <span><b>${esc(r.fio)}</b> <small>(Бессмертный полк)</small></span>
+        <button class="btn btn-danger" type="button" onclick="adminDeleteItem('immortal_regiment.json', ${i})">Удалить</button>
+      </div>
+    `).join('');
+    box.innerHTML = `
+      <h4>🗑️ Удаление записей из музея</h4>
+      <p style="font-size:13px;color:#5C4D3C;">После удаления сайт автоматически пересоберётся через 30 секунд.</p>
+      <h5>Экспонаты и Герои:</h5>
+      ${exList || '<p>Список пуст</p>'}
+      <h5 style="margin-top:16px;">Бессмертный полк:</h5>
+      ${regList || '<p>Список пуст</p>'}
+    `;
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function ghGetFile(path) {
+  const token = getAdminToken();
+  const res = await fetch(`https://api.github.com/repos/${DB.repo}/contents/${path}?t=${Date.now()}`, {
+    headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+  });
+  if (!res.ok) return null;
+  return await res.json();
+}
+
+async function ghPutBinary(path, base64Content, message) {
+  const token = getAdminToken();
+  const existing = await ghGetFile(path);
+  const body = { message, content: base64Content };
+  if (existing && existing.sha) body.sha = existing.sha;
+  const res = await fetch(`https://api.github.com/repos/${DB.repo}/contents/${path}`, {
+    method: 'PUT',
+    headers: { 'Authorization': `token ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить файл ' + path);
+}
+
+async function ghUpdateJson(path, mutatorFn, message) {
+  const existing = await ghGetFile(path);
+  let arr = [];
+  if (existing && existing.content) {
+    const decoded = decodeURIComponent(escape(atob(existing.content.replace(/\n/g, ''))));
+    arr = JSON.parse(decoded);
+  }
+  arr = mutatorFn(arr);
+  const newJson = JSON.stringify(arr, null, 2);
+  const b64 = btoa(unescape(encodeURIComponent(newJson)));
+  await ghPutBinary(path, b64, message);
+}
+
+async function adminAddExhibit() {
+  const cat = document.getElementById('adm-ex-cat').value;
+  const title = document.getElementById('adm-ex-title').value.trim();
+  const desc = document.getElementById('adm-ex-desc').value.trim();
+  const story = document.getElementById('adm-ex-story').value.trim();
+  const fileInput = document.getElementById('adm-ex-file');
+  if (!title || !desc) { showAdminStatus('Заполните заголовок и описание.', true); return; }
+  try {
+    showAdminStatus('Сохраняем экспонат на GitHub...', false);
+    let imgPath = '';
+    if (fileInput.files && fileInput.files[0]) {
+      const f = fileInput.files[0];
+      const ext = f.name.split('.').pop() || 'jpg';
+      imgPath = `museum_files/ex_${Date.now()}.${ext}`;
+      const b64 = await fileToBase64(f);
+      await ghPutBinary(imgPath, b64, `Добавлено фото ${imgPath}`);
+    }
+    await ghUpdateJson('exhibits.json', (arr) => {
+      arr.push({ title, category: cat, description: desc, full_story: story, image: imgPath, extra_images: [] });
+      return arr;
+    }, `Добавлен экспонат: ${title}`);
+    showAdminStatus('✅ Успешно сохранено! Через 30–40 секунд запись появится на сайте (обновите страницу Ctrl+F5).', false);
+  } catch (e) {
+    showAdminStatus('Ошибка: ' + e.message, true);
+  }
+}
+
+async function adminAddRegiment() {
+  const fio = document.getElementById('adm-reg-fio').value.trim();
+  const years = document.getElementById('adm-reg-years').value.trim();
+  const rank = document.getElementById('adm-reg-rank').value.trim();
+  const author = document.getElementById('adm-reg-author').value.trim();
+  const story = document.getElementById('adm-reg-story').value.trim();
+  const fileInput = document.getElementById('adm-reg-file');
+  if (!fio || !story) { showAdminStatus('Заполните ФИО и историю бойца.', true); return; }
+  try {
+    showAdminStatus('Сохраняем карточку в Бессмертный полк...', false);
+    let imgPath = '';
+    if (fileInput.files && fileInput.files[0]) {
+      const f = fileInput.files[0];
+      const ext = f.name.split('.').pop() || 'jpg';
+      imgPath = `regiment_files/reg_${Date.now()}.${ext}`;
+      const b64 = await fileToBase64(f);
+      await ghPutBinary(imgPath, b64, `Фото Бессмертный полк: ${fio}`);
+    }
+    await ghUpdateJson('immortal_regiment.json', (arr) => {
+      arr.push({ fio, years, rank, author, story, image: imgPath, approved: true });
+      return arr;
+    }, `Добавлен в Бессмертный полк: ${fio}`);
+    showAdminStatus('✅ Успешно добавлено! Через 30–40 секунд портрет появится в Звезде Победы.', false);
+  } catch (e) {
+    showAdminStatus('Ошибка: ' + e.message, true);
+  }
+}
+
+async function adminAddAlbum() {
+  const albumName = document.getElementById('adm-alb-name').value.trim();
+  const dateStr = document.getElementById('adm-alb-date').value.trim();
+  const caption = document.getElementById('adm-alb-cap').value.trim();
+  const fileInput = document.getElementById('adm-alb-file');
+  if (!albumName || !caption || !fileInput.files || !fileInput.files[0]) {
+    showAdminStatus('Укажите альбом, подпись и выберите файл фото.', true); return;
+  }
+  try {
+    showAdminStatus('Загружаем фотографию в альбом...', false);
+    const f = fileInput.files[0];
+    const ext = f.name.split('.').pop() || 'jpg';
+    const imgPath = `album_files/alb_${Date.now()}.${ext}`;
+    const b64 = await fileToBase64(f);
+    await ghPutBinary(imgPath, b64, `Фото в альбом: ${caption}`);
+    await ghUpdateJson('album.json', (arr) => {
+      arr.push({ album: albumName, caption, date: dateStr, image: imgPath });
+      return arr;
+    }, `Добавлено фото в альбом: ${caption}`);
+    showAdminStatus('✅ Фотография загружена! Через 30–40 секунд она появится в Фотоальбоме.', false);
+  } catch (e) {
+    showAdminStatus('Ошибка: ' + e.message, true);
+  }
+}
+
+async function adminDeleteItem(jsonPath, idx) {
+  if (!confirm('Удалить эту запись из музея?')) return;
+  try {
+    showAdminStatus('Удаляем запись...', false);
+    await ghUpdateJson(jsonPath, (arr) => {
+      arr.splice(idx, 1);
+      return arr;
+    }, `Удалена запись из ${jsonPath}`);
+    showAdminStatus('✅ Запись удалена! Обновите страницу через 30 секунд.', false);
+  } catch (e) {
+    showAdminStatus('Ошибка при удалении: ' + e.message, true);
+  }
 }
 
 renderMuseum();
@@ -636,4 +901,4 @@ renderMuseum();
 with open("index.html", "w", encoding="utf-8") as f:
     f.write(html_template)
 
-print(f"index.html успешно собран! Экспонатов: {len(exhibits)}, фото: {len(album)}")
+print("index.html успешно собран!")
